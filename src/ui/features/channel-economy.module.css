@@ -1,0 +1,42 @@
+.totals {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--accent-bg);
+  border-radius: 8px;
+  color: var(--accent-text);
+}
+
+.totals > span:first-child { font-size: 13px; font-weight: 620; }
+.totals strong { font-size: 22px; line-height: 1.25; }
+.measure { display: inline-grid; justify-items: start; gap: 3px; }
+.measure small, .valuations small, .utmList small, .hint { color: var(--muted); }
+.measure small { overflow-wrap: anywhere; }
+.valuations, .utmList { list-style: none; padding: 0; }
+.valuations { display: grid; gap: 8px; min-width: 126px; }
+.valuations li { display: grid; gap: 3px; }
+.valuations small { max-width: 26ch; overflow-wrap: anywhere; }
+.hint { margin-top: 10px; font-size: 13px; }
+
+.utmList li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.utmList strong { text-align: right; }
+
+@media (max-width: 600px) {
+  .channelTable th, .channelTable td { min-width: 88px; padding: 8px; overflow-wrap: anywhere; }
+  .channelTable :global(.table-sort) { white-space: normal; overflow-wrap: anywhere; gap: 3px; }
+  .utmList li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .utmList strong { text-align: left; }
+}

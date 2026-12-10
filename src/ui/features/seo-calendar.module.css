@@ -1,0 +1,53 @@
+.dayCell { align-items: stretch; min-height: 58px; }
+.dayButton { align-items: center; color: var(--ink); display: flex; justify-content: space-between; min-height: 36px; padding: 0 4px; width: 100%; border-radius: 5px; }
+.dayButton:hover, .dayButton:focus-visible, .dayButton[aria-current="date"] { background: var(--accent-bg); color: var(--accent-text); }
+.dayPlus, .more { color: var(--muted); }
+.event { text-align: left; }
+.event[data-done="true"] { background: var(--subtle); color: var(--muted); }
+.taskList { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.taskList li + li { border-top: 1px solid var(--line-soft); }
+.task { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; width: 100%; padding: 10px 4px; text-align: left; }
+.task:hover { color: var(--accent-text); }
+.task span { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.task small { color: var(--muted); }
+.task .due { color: var(--accent-text); }
+.choiceGroup { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.choiceGroup legend { font-weight: 650; margin-bottom: 8px; }
+.choice { display: flex; align-items: flex-start; gap: 9px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; }
+.choice[data-selected="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.choice input { margin: 4px 0 0; }
+.choice span { display: grid; gap: 3px; min-width: 0; }
+.choice small { color: var(--muted); }
+.note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.openPage { display: flex; align-items: center; gap: 6px; color: var(--accent-text); overflow-wrap: anywhere; }
+.openPage svg { flex: none; }
+.findings ol { padding-inline-start: 20px; display: grid; gap: 8px; }
+.findings p { margin: 4px 0; }
+.searchPeriods { display: grid; gap: 12px; }
+.searchPeriods > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.calendarLayout { display: grid; grid-template-areas: "month" "suggestions" "planned"; gap: 16px; align-items: start; }
+.calendarLayout > section { min-width: 0; }
+.monthCard { grid-area: month; }
+.plannedCard { grid-area: planned; }
+.suggestionsCard { grid-area: suggestions; }
+.suggestions { display: grid; margin: 0; padding: 0; list-style: none; }
+.suggestions > li { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.suggestions > li:last-child { border-bottom: 0; }
+.suggestions h3 { margin: 2px 0 0; font-size: 15px; line-height: 1.4; }
+.suggestions p { margin: 0; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.suggestions p:first-of-type, .suggestionSource small, .exampleData { color: var(--muted); }
+.suggestionSource, .suggestionActions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sourceLink { color: var(--accent-text); font-size: 12px; min-height: 24px; text-decoration: underline; text-underline-offset: 2px; }
+.suggestionActions { margin-top: 2px; }
+.suggestionActions > button { min-height: 36px; }
+.suggestionUrl { display: flex; align-items: center; gap: 4px; color: var(--accent-text); font-size: 13px; overflow-wrap: anywhere; }
+.suggestionUrl svg { flex: none; }
+.exampleData { display: block; margin-bottom: 2px; }
+@media (min-width: 1240px) {
+  .calendarLayout { grid-template-columns: minmax(0, 1fr) minmax(300px, 350px); grid-template-rows: auto 1fr; grid-template-areas: "month suggestions" "planned suggestions"; }
+}
+@media (max-width: 540px) {
+  .dayButton { min-height: 42px; justify-content: center; }
+  .dayPlus { display: none; }
+  .event { min-height: 22px; }
+}

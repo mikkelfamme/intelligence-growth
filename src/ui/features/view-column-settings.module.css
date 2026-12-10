@@ -1,0 +1,6 @@
+.options { display: grid; gap: 5px; list-style: none; padding: 0; }
+.option { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.option label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
+.option input { flex-shrink: 0; margin-top: 3px; }
+.option small { display: block; }
+.arrows { display: flex; gap: 4px; }

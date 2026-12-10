@@ -1,0 +1,220 @@
+.todayActions {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.todayAction {
+  border-bottom: 1px solid var(--line-soft);
+  display: grid;
+  gap: 6px;
+  padding: 9px 0;
+}
+
+.todayAction:first-child {
+  padding-top: 0;
+}
+
+.todayAction:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.actionSummary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+}
+
+.actionSummary strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.actionSummary:hover strong {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.actionSummary > svg {
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.actionSummary small,
+.actionMeta {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.actionSummary small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.actionMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.actionControlRow {
+  margin-inline-start: 39px;
+}
+
+.statusControl {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.statusButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.statusButtons select {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+}
+
+.statusError {
+  color: var(--error);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.health {
+  background: var(--warn-bg);
+  border-radius: 8px;
+  color: var(--warn);
+  font-size: 13px;
+  padding: 5px 11px;
+}
+
+.health summary {
+  cursor: pointer;
+  font-weight: 650;
+  min-height: 31px;
+  line-height: 31px;
+}
+
+.health ul {
+  padding-inline-start: 19px;
+  margin: 0 0 6px;
+}
+
+.health li + li {
+  margin-top: 4px;
+}
+
+.health a {
+  text-decoration: underline;
+}
+
+.trackedCampaigns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trackedCampaign {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: 7px 20px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.trackedCampaign:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.trackedCampaign a {
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.trackedCampaign a:hover {
+  text-decoration: underline;
+}
+
+.trackedCampaign small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.trackedCampaign dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.trackedCampaign dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.trackedCampaign dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 660;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .trackedCampaign {
+    grid-template-columns: 1fr;
+  }
+}
+.dashboardLead {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+
+@media (max-width: 1000px) {
+  .dashboardLead {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .dashboardLead {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+}
