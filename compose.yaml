@@ -1,0 +1,87 @@
+name: intelligence-growth
+
+services:
+  db:
+    image: postgres:18.3-bookworm@sha256:80630f83606d8db77d30b3851b16a9f78be2d0d4dda6f7b82a1fdca5ebe3acba
+    environment:
+      POSTGRES_USER: growth
+      POSTGRES_PASSWORD: ${GROWTH_DB_PASSWORD:?Set GROWTH_DB_PASSWORD}
+      POSTGRES_DB: ${GROWTH_DB_NAME:-intelligence_demo}
+    ports:
+      - "127.0.0.1:${GROWTH_DB_PORT:-55432}:5432"
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U growth -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+    restart: unless-stopped
+
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      target: web
+    entrypoint: ["node", "--import", "tsx", "scripts/migrate.ts"]
+    environment:
+      APP_MODE: ${APP_MODE:-production}
+      DATABASE_URL: postgres://growth:${GROWTH_DB_PASSWORD}@db:5432/${GROWTH_DB_NAME:-intelligence_demo}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      target: web
+    env_file: ${GROWTH_RUNTIME_ENV:-.env.example}
+    environment:
+      APP_MODE: ${APP_MODE:-production}
+      DATABASE_URL: postgres://growth:${GROWTH_DB_PASSWORD}@db:5432/${GROWTH_DB_NAME:-intelligence_demo}
+      APP_BASE_URL: ${APP_BASE_URL:-https://intelligence.example.invalid}
+      APP_EXPORT_DIR: /var/lib/growth/exports
+    command: ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:${GROWTH_WEB_PORT:-3000}:3000"
+    volumes:
+      - exports:/var/lib/growth/exports:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+    restart: unless-stopped
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      target: worker
+    env_file: ${GROWTH_RUNTIME_ENV:-.env.example}
+    environment:
+      APP_MODE: ${APP_MODE:-production}
+      DATABASE_URL: postgres://growth:${GROWTH_DB_PASSWORD}@db:5432/${GROWTH_DB_NAME:-intelligence_demo}
+      ANALYTICS_ARTIFACT_DIR: /var/lib/growth/artifacts
+      ANALYTICS_PYTHON: /app/analytics/.venv/bin/python
+      BACKUP_DESTINATION: /var/lib/growth/backups
+      APP_EXPORT_DIR: /var/lib/growth/exports
+    volumes:
+      - artifacts:/var/lib/growth/artifacts
+      - ${GROWTH_BACKUP_MOUNT:-growth_backup}:/var/lib/growth/backups
+      - exports:/var/lib/growth/exports
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  database:
+  artifacts:
+  growth_backup:
+  exports:

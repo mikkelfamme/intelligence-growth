@@ -1,0 +1,12 @@
+packages:
+  - .
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+minimumReleaseAgeExclude:
+  - '@anthropic-ai/sdk@1.14.0'
+  - '@axe-core/playwright@4.14.1'
+  - '@types/react@19.3.1'
+  - lucide-react@1.79.0
+  - openai@7.64.0

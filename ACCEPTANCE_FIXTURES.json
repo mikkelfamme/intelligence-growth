@@ -1,0 +1,510 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Syntetiske facitcases med teststatus for den afleverede kode. Forventede input og resultater følger byggepakken.",
+  "monetary_policy": "Beløb regnes i Decimal eller hele mindsteenheder; afrunding sker ved visning.",
+  "cases": [
+    {
+      "id": "N01",
+      "scenario": "CPM: 15.000 kr. og 30.000 eksponeringer",
+      "expected_behavior": "500 kr.",
+      "application_test_status": "passed",
+      "input": {
+        "spend": "15000",
+        "impressions": 30000
+      },
+      "expected": {
+        "cpm": "500"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N02",
+      "scenario": "CPM: 15.000 kr. og 187.500 eksponeringer",
+      "expected_behavior": "80 kr.",
+      "application_test_status": "passed",
+      "input": {
+        "spend": "15000",
+        "impressions": 187500
+      },
+      "expected": {
+        "cpm": "80"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N03",
+      "scenario": "CTR: række A 10 klik/100 visninger; B 10/1.000",
+      "expected_behavior": "20/1.100 = 1,8181818 %, ikke 5,5 %",
+      "application_test_status": "passed",
+      "input": {
+        "rows": [
+          {
+            "clicks": 10,
+            "impressions": 100
+          },
+          {
+            "clicks": 10,
+            "impressions": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ctr_ratio": 0.01818181818181818,
+        "ctr_percent": 1.8181818181818181
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N04",
+      "scenario": "CPC: 100 kr. og 0 klik",
+      "expected_behavior": "Null med begrundelse; aldrig Infinity",
+      "application_test_status": "passed",
+      "input": {
+        "spend": "100",
+        "clicks": 0
+      },
+      "expected": {
+        "cpc": null,
+        "reason": "zero_denominator"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N05",
+      "scenario": "Googleforbrug 1.000 kr.; påkrævet Meta-kilde mangler",
+      "expected_behavior": "Fuld total ukendt; observeret delsum 1.000 kr.",
+      "application_test_status": "passed",
+      "input": {
+        "required_sources": [
+          "google",
+          "meta"
+        ],
+        "google_spend": "1000",
+        "meta_spend": null
+      },
+      "expected": {
+        "complete_total": null,
+        "observed_subtotal": "1000",
+        "coverage": "partial"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N06",
+      "scenario": "Kontototal 1.000 kr.; kampagnedetaljer 600 + 400",
+      "expected_behavior": "1.000 kr., aldrig 2.000",
+      "application_test_status": "passed",
+      "input": {
+        "account_total": "1000",
+        "campaign_totals": [
+          "600",
+          "400"
+        ]
+      },
+      "expected": {
+        "total": "1000",
+        "combine_parent_and_children": false
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N07",
+      "scenario": "Budget 100.000, forbrug 40.000, dag 10 af 30, ens vægt",
+      "expected_behavior": "Plan 33.333,33; tempo 120 %; slut 120.000; rest 60.000; resttempo 3.000",
+      "application_test_status": "passed",
+      "input": {
+        "budget": "100000",
+        "spend": "40000",
+        "elapsed_weight": 10,
+        "total_weight": 30,
+        "remaining_commitments": "0"
+      },
+      "expected": {
+        "planned_to_date": "33333.333333333333333333333333",
+        "pace_ratio": "1.2",
+        "projected_total": "120000",
+        "remaining_budget": "60000",
+        "remaining_daily_allowance": "3000"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N08",
+      "scenario": "Ingen resterende aktive dage",
+      "expected_behavior": "Slutstatus; ingen division med nul",
+      "application_test_status": "passed",
+      "input": {
+        "remaining_weights": []
+      },
+      "expected": {
+        "remaining_daily_allowance": null,
+        "reason": "no_remaining_weight"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N09",
+      "scenario": "Produktbudget og kontototal uden produktmapping",
+      "expected_behavior": "Sammenligning ikke beregnelig",
+      "application_test_status": "passed",
+      "input": {
+        "budget_dimension": "product",
+        "spend_dimension": "account",
+        "product_mapping_available": false
+      },
+      "expected": {
+        "comparison": null,
+        "reason": "unsupported_dimension"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N10",
+      "scenario": "DKK-forbrug og Grants i USD",
+      "expected_behavior": "Ingen automatisk samlet DKK-kontanttotal",
+      "application_test_status": "passed",
+      "input": {
+        "rows": [
+          {
+            "currency": "DKK",
+            "funding": "cash"
+          },
+          {
+            "currency": "USD",
+            "funding": "grant_credit"
+          }
+        ],
+        "conversion_policy": null
+      },
+      "expected": {
+        "combined_cash_total": null,
+        "reason": "incompatible_currency_and_funding"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N11",
+      "scenario": "Ordre 500 kr.; fuld refundering 500 kr.",
+      "expected_behavior": "Netto 0; original ordre og refundering bevares",
+      "application_test_status": "passed",
+      "input": {
+        "original_order": "500",
+        "refund": "500"
+      },
+      "expected": {
+        "net_revenue": "0",
+        "keep_original_and_refund": true
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N12",
+      "scenario": "Ordre 500 kr.; delvis refundering 200 kr.",
+      "expected_behavior": "Netto 300; relevante ordrelinjer afgør segmentmedlemskab",
+      "application_test_status": "passed",
+      "input": {
+        "original_order": "500",
+        "refund": "200"
+      },
+      "expected": {
+        "net_revenue": "300",
+        "membership_rule": "evaluate_relevant_order_lines"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N13",
+      "scenario": "Segment A 1.000, B 800, overlap 300",
+      "expected_behavior": "Union 1.500",
+      "application_test_status": "passed",
+      "input": {
+        "segment_a": 1000,
+        "segment_b": 800,
+        "overlap": 300
+      },
+      "expected": {
+        "union": 1500
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N14",
+      "scenario": "Samme segmentstørrelser, men overlap ukendt",
+      "expected_behavior": "Union ukendt, ikke 1.800",
+      "application_test_status": "passed",
+      "input": {
+        "segment_a": 1000,
+        "segment_b": 800,
+        "overlap": null
+      },
+      "expected": {
+        "union": null,
+        "reason": "overlap_unknown"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N15",
+      "scenario": "Behandling 300/10.000; kontrol 250/10.000",
+      "expected_behavior": "Forskel 0,005; 50 ekstra konverterende i T; relativ lift 20 %",
+      "application_test_status": "passed",
+      "input": {
+        "treatment_successes": 300,
+        "treatment_units": 10000,
+        "control_successes": 250,
+        "control_units": 10000
+      },
+      "expected": {
+        "risk_difference": 0.005,
+        "incremental_converters_in_treatment": 50,
+        "relative_lift": 0.2
+      },
+      "application_test_file": "analytics/tests/test_experiments.py"
+    },
+    {
+      "id": "N16",
+      "scenario": "Samme som N15, Newcombe 95 %",
+      "expected_behavior": "Interval cirka [0,0004639583; 0,0095559105], tolerance 0,0000001",
+      "application_test_status": "passed",
+      "input": {
+        "treatment_successes": 300,
+        "treatment_units": 10000,
+        "control_successes": 250,
+        "control_units": 10000,
+        "alpha": 0.05,
+        "method": "newcomb",
+        "compare": "diff"
+      },
+      "expected": {
+        "ci_lower": 0.0004639583,
+        "ci_upper": 0.0095559105,
+        "absolute_tolerance": 1e-07
+      },
+      "application_test_file": "analytics/tests/test_experiments.py"
+    },
+    {
+      "id": "N17",
+      "scenario": "Behandling 600/20.000; kontrol 250/10.000",
+      "expected_behavior": "100 ekstra konverterende i T, ikke 350",
+      "application_test_status": "passed",
+      "input": {
+        "treatment_successes": 600,
+        "treatment_units": 20000,
+        "control_successes": 250,
+        "control_units": 10000
+      },
+      "expected": {
+        "risk_difference": 0.005,
+        "incremental_converters_in_treatment": 100
+      },
+      "application_test_file": "analytics/tests/test_experiments.py"
+    },
+    {
+      "id": "N18",
+      "scenario": "Behandling 280/10.000; kontrol 250/10.000",
+      "expected_behavior": "Interval cirka [-0,0014595337; 0,0074719972]; inconclusive",
+      "application_test_status": "passed",
+      "input": {
+        "treatment_successes": 280,
+        "treatment_units": 10000,
+        "control_successes": 250,
+        "control_units": 10000,
+        "alpha": 0.05,
+        "method": "newcomb",
+        "compare": "diff"
+      },
+      "expected": {
+        "ci_lower": -0.0014595337,
+        "ci_upper": 0.0074719972,
+        "absolute_tolerance": 1e-07,
+        "conclusion": "inconclusive"
+      },
+      "application_test_file": "analytics/tests/test_experiments.py"
+    },
+    {
+      "id": "N19",
+      "scenario": "Behandling 10/1.000; kontrol 0/1.000",
+      "expected_behavior": "Absolut forskel beregnelig; relativ lift ukendt",
+      "application_test_status": "passed",
+      "input": {
+        "treatment_successes": 10,
+        "treatment_units": 1000,
+        "control_successes": 0,
+        "control_units": 1000
+      },
+      "expected": {
+        "risk_difference": 0.01,
+        "relative_lift": null,
+        "reason": "zero_control_rate"
+      },
+      "application_test_file": "analytics/tests/test_experiments.py"
+    },
+    {
+      "id": "N20",
+      "scenario": "Geo-/omsætningsdata sendes til binomialmetode",
+      "expected_behavior": "Valideringsfejl med forklaring",
+      "application_test_status": "passed",
+      "input": {
+        "randomization_unit": "geo_cluster",
+        "outcome_type": "continuous_revenue",
+        "requested_method": "two_independent_binomial_proportions"
+      },
+      "expected": {
+        "error": "validation_error"
+      },
+      "application_test_file": "analytics/tests/test_experiments.py"
+    },
+    {
+      "id": "N21",
+      "scenario": "Kun 8 ugers MMM-data og standardpolitik",
+      "expected_behavior": "insufficient_history; ingen kanal-ROI",
+      "application_test_status": "passed",
+      "input": {
+        "available_weeks": 8,
+        "geo_policy_min_weeks": 104,
+        "national_policy_min_weeks": 156
+      },
+      "expected": {
+        "model_status": "insufficient_history",
+        "channel_roi": null
+      },
+      "application_test_file": "analytics/tests/test_dataset.py"
+    },
+    {
+      "id": "N22",
+      "scenario": "Scenariebudget 100; kanalminimummer 80 + 50",
+      "expected_behavior": "infeasible",
+      "application_test_status": "passed",
+      "input": {
+        "total_budget": "100",
+        "channel_minima": [
+          "80",
+          "50"
+        ]
+      },
+      "expected": {
+        "status": "infeasible"
+      },
+      "application_test_file": "analytics/tests/test_scenarios.py"
+    },
+    {
+      "id": "N23",
+      "scenario": "Funnelvægte 50 % + 30 % + 20 % af 1.000 kr.",
+      "expected_behavior": "500 + 300 + 200; total 1.000",
+      "application_test_status": "passed",
+      "input": {
+        "spend": "1000",
+        "weights_percent": [
+          50,
+          30,
+          20
+        ]
+      },
+      "expected": {
+        "allocated_spend": [
+          "500",
+          "300",
+          "200"
+        ],
+        "total": "1000"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N24",
+      "scenario": "Funnelvægte 60 % + 60 %",
+      "expected_behavior": "Afvis fordelingen",
+      "application_test_status": "passed",
+      "input": {
+        "weights_percent": [
+          60,
+          60
+        ]
+      },
+      "expected": {
+        "error": "invalid_allocation"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    },
+    {
+      "id": "N25",
+      "scenario": "Sammenligningsbaseline 0 og ny værdi 100",
+      "expected_behavior": "Absolut +100; procentforskel ukendt",
+      "application_test_status": "passed",
+      "input": {
+        "baseline": "0",
+        "current": "100"
+      },
+      "expected": {
+        "absolute_change": "100",
+        "relative_change": null,
+        "reason": "zero_baseline"
+      },
+      "application_test_file": "tests/unit/marketing-domain.test.ts"
+    }
+  ],
+  "calendar": {
+    "campaign_start": "2027-02-01",
+    "calendar": "Gregorian",
+    "timezone": "Europe/Copenhagen",
+    "unit": "calendar_days",
+    "expectations": [
+      {
+        "id": "D01",
+        "rule": "Ads conservative minimum",
+        "lead_days": 3,
+        "expected_date": "2027-01-29"
+      },
+      {
+        "id": "D02",
+        "rule": "Ads recommended earliest",
+        "lead_days": 14,
+        "expected_date": "2027-01-18"
+      },
+      {
+        "id": "D03",
+        "rule": "Ads recommended latest",
+        "lead_days": 7,
+        "expected_date": "2027-01-25"
+      },
+      {
+        "id": "D04",
+        "rule": "Organic conservative minimum",
+        "lead_days": 14,
+        "expected_date": "2027-01-18"
+      },
+      {
+        "id": "D05",
+        "rule": "Organic recommended earliest",
+        "lead_days": 42,
+        "expected_date": "2026-12-21"
+      },
+      {
+        "id": "D06",
+        "rule": "Organic recommended latest",
+        "lead_days": 28,
+        "expected_date": "2027-01-04"
+      },
+      {
+        "id": "D07",
+        "rule": "Combined SEO/AI recommended earliest",
+        "lead_days": 56,
+        "expected_date": "2026-12-07"
+      },
+      {
+        "id": "D08",
+        "rule": "Combined SEO/AI recommended latest",
+        "lead_days": 42,
+        "expected_date": "2026-12-21"
+      },
+      {
+        "id": "D09",
+        "rule": "LLM-only minimum",
+        "lead_days": null,
+        "expected_date": null
+      }
+    ]
+  },
+  "tested_code_commit": "7de2c0cf68d59eaad49b2470eb2ff068d1841fdf",
+  "application_test_reporting": "docs/TEST_REPORT.md"
+}
