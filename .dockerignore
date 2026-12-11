@@ -1,0 +1,16 @@
+.git
+node_modules
+.next
+.next-*
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+Live-Connections.env
+work
+var
+test-results
+playwright-report
+analytics/.venv
+analytics/.pytest_cache
+**/__pycache__
