@@ -406,3 +406,19 @@ export async function metricBreakdown(raw:unknown,mode:string) {
     search:search.slice(0,searchRowLimit),searchStatus:wantedDimensions?"unsupported_dimension":null,searchLimited:search.length>searchRowLimit,
     coverage:current.coverage,metrics:current.metrics};
 }
+/** Dagsserier til »I dag«: samme opgørelse som overblikkets graf, uden tilskrivning. */
+export function dailyFacts(result:Awaited<ReturnType<typeof scopeFacts>>,from:string,to:string) {
+  const mediaByDate=Map.groupBy(result.media,row=>row.date);
+  const businessByDate=Map.groupBy(result.business,row=>row.date);
+  return dates(from,to).map(date=>{
+    const cutoff={...result.scope,from:date,to:date};
+    const m=mediaMetrics(mediaByDate.get(date)??[],{...cutoff,currency:result.scope.currency??"DKK",funding:"cash",requiredSources:result.required});
+    const dayRows=businessByDate.get(date)??[];
+    const value=(metric:Metric)=>metric.value??metric.observedSubtotal??null;
+    const revenue=businessMetric(dayRows,"revenue",cutoff), observedRevenue=businessMetric(dayRows,"observedRevenue",cutoff);
+    const orders=businessMetric(dayRows,"orders",cutoff), observedTransactions=businessMetric(dayRows,"observedTransactions",cutoff);
+    return {date,spend:value(m.spend),clicks:value(m.clicks),impressions:value(m.impressions),
+      revenue:revenue.value??observedRevenue.value??null,orders:orders.value??observedTransactions.value??null,
+      revenueSource:revenue.value!=null?"orders":observedRevenue.value!=null?"ga4":null};
+  });
+}

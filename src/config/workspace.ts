@@ -8,6 +8,8 @@ const text = (key: string, fallback: string) => process.env[key]?.trim() || fall
 
 export const workspaceConfig = {
   timeZone: text("WORKSPACE_TIMEZONE", "Europe/Copenhagen"),
+  ownerName: text("WORKSPACE_OWNER_NAME", "Ane Akvarist"),
+  organizationName: text("WORKSPACE_ORGANIZATION_NAME", "Akvariet"),
   bigQueryProject: text("WORKSPACE_BIGQUERY_PROJECT", "demo-marketing-project"),
   bigQueryDataset: text("WORKSPACE_BIGQUERY_DATASET", "marketing_mart"),
   bigQueryRegion: text("WORKSPACE_BIGQUERY_REGION", "EU"),

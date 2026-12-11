@@ -225,7 +225,7 @@ export async function seedKeywordFacts() {
   const phrases = [
     { query: "akvarium billetter", page: "https://www.akvarium.example/billetter", impressions: 230, clicks: 18, position: "7.5" },
     { query: "akvarium billetter pris", page: "https://www.akvarium.example/billetter", impressions: 135, clicks: 3, position: "12.2" },
-    { query: "aarskort familie", page: "https://www.akvarium.example/billetter", impressions: 36, clicks: 0, position: "14.6" },
+    { query: "aarskort familie dyreliv", page: "https://www.akvarium.example/billetter", impressions: 36, clicks: 0, position: "14.6" },
     { query: "akvarium med børn", page: "https://www.akvarium.example/planlaeg-dit-besoeg", impressions: 74, clicks: 2, position: "9.3" },
     { query: "akvarium i vinterferien", page: "https://www.akvarium.example/planlaeg-dit-besoeg", impressions: 17, clicks: 1, position: "15.1" },
     { query: "akvarium parkering", page: "https://www.akvarium.example/find-vej-og-parkering", impressions: 88, clicks: 16, position: "2.4" },

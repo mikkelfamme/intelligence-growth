@@ -1,0 +1,75 @@
+# Arkitektur (version 2.0.5)
+
+Målet er en browserapp på Google Cloud Run, som svarer hurtigt. Historikken kommer fra små, forudberegnede tabeller og dagens tal fra kildernes API'er. Status er markeret for hver del: **implementeret**, **testet**, **liveverificeret** eller **afventer adgang**.
+
+```
+Browser ── IAP (Google-login, ét Workspace-domæne) ── Cloud Run: Next.js web + API
+                                                        │
+                ┌───────────────────────────────────────┼─────────────────────────────┐
+                │                                       │                             │
+   Historik til og med i går              Dagens tal (cache 3 min)        Appens tilstand
+   BigQuery: agg_daily_kpi                GA4 Data API (pr. time)         PostgreSQL (Cloud SQL):
+   (opdateres af planlagt                 Google Ads API (segments.hour)  handlinger, noter,
+   forespørgsel fra martets views)        Meta Marketing API (timer)      indstillinger, revision
+                │                                       │
+   QA-views: kildernes friskhed           Nøgler i Secret Manager
+```
+
+## Dele og status
+
+| Del | Fil | Status |
+|---|---|---|
+| Forsidens dagsbrief `GET /api/v1/today` med svartider pr. trin | `src/server/today.ts` | Implementeret og testet (unit og e2e) |
+| Cache med deling af samtidige kald, ingen cache af fejl | `src/data/cache.ts` | Implementeret og testet |
+| Live-kilder: GA4, Google Ads (uden Grants-kontoen), Meta | `src/data/providers.ts` | Implementeret og testet med opdigtede svar. **Afventer adgang**: ikke kørt mod de rigtige API'er fra appen |
+| Historik fra BigQuery (`HISTORY_SOURCE=bigquery`) | `src/data/history.ts` | Implementeret og testet med opdigtede svar. **Afventer**: tabellen skal oprettes |
+| Forudberegnet dagstabel | `deploy/bigquery/agg_daily_kpi.sql` | Skabelon. Kildetabellernes kolonner er kontrolleret mod martet. Selve MERGE er ikke kørt |
+| IAP-login (`AUTH_MODE=iap`) | `src/server/iap.ts`, `src/server/auth.ts` | Implementeret og testet med opdigtede tokens. **Afventer**: IAP skal sættes op |
+| Cloud Run-tjeneste | `deploy/cloudrun/service.yaml`, `Dockerfile` (mål `web`) | Skabelon. Ikke deployet |
+
+Demo og test bruger altid PostgreSQL og opdigtede tal for Akvariet, uanset `HISTORY_SOURCE` og `LIVE_SOURCES`.
+
+## Hvorfor en forudberegnet tabel
+
+Martet består næsten kun af views. En forespørgsel på fem dages nøgletal direkte mod views scannede omkring 1,7 GB under undersøgelsen. Det tager sekunder og koster penge ved hver sidevisning. `agg_daily_kpi` har én række pr. dag. Appens forespørgsel har et byteloft på 50 MB (`HISTORY_MAX_BYTES`), så BigQuery afviser den, hvis den ved en fejl peger på et tungt view.
+
+Den planlagte forespørgsel genberegner de seneste 40 dage. Kør den efter kildernes egne indlæsninger, fx kl. 07 og kl. 11. GA4 ligger normalt to dage bagud i martet, og derfor kommer i går fra live-laget, indtil martet har dagen.
+
+## Live-tal for i dag
+
+`LIVE_SOURCES=ga4,google_ads,meta` slår kilderne til. En kilde bruges kun, når dens id'er og nøgler også er sat:
+
+| Kilde | Kræver | Henter |
+|---|---|---|
+| GA4 | `GA4_PROPERTY_ID` (eller `WORKSPACE_GA4_PROPERTY_ID`) og runtime-identitet med læseadgang | `purchaseRevenue`, `transactions` pr. dato og time for i går og i dag |
+| Google Ads | `GOOGLE_ADS_DEVELOPER_TOKEN`, OAuth-nøgler, `GOOGLE_ADS_ACCOUNT_IDS` (ellers B2C og B2B) | `cost_micros`, `clicks`, `impressions` pr. dato og time. `WORKSPACE_GOOGLE_ADS_GRANTS_ID` og `LIVE_EXCLUDED_GOOGLE_ADS_ACCOUNTS` udelades |
+| Meta | `META_ACCOUNT_ID`, `META_ACCESS_TOKEN` | `spend`, `clicks`, `impressions` pr. dag og time i annoncekontoens tidszone |
+
+Hver kilde giver to tal: i dag indtil nu og i går til samme klokkeslæt (afsluttede timer). Forsiden sammenligner derfor ikke en halv dag med en hel. Svar caches i 3 minutter. Fejler én kilde, vises de andre, og status bliver »delvis«. Tal fra en kilde, der fejler, vises aldrig som 0.
+
+## Login med IAP
+
+1. Læg Cloud Run-tjenesten bag en HTTPS-load balancer, eller slå IAP til direkte på Cloud Run.
+2. Slå IAP til, og giv rollen *IAP-secured Web App User* til Workspace-domænet eller en gruppe.
+3. Sæt `AUTH_MODE=iap`, `IAP_AUDIENCE` og `IAP_ALLOWED_DOMAIN`.
+
+Appen verificerer IAP's signerede JWT (`x-goog-iap-jwt-assertion`): signatur, udsteder, målgruppe og udløb. Kontoens `hd`-claim og e-mail skal begge høre til det tilladte domæne. Headere som `x-goog-authenticated-user-email` bliver ikke brugt alene. »Log ud« sender brugeren til IAP's `/_gcp_iap/clear_login_cookie`. Ingress står til `internal-and-cloud-load-balancing`, så tjenesten ikke kan nås uden om IAP.
+
+## Svartider
+
+Alle API-svar har `Server-Timing` med trin (`history`, `live`, `app`). Kald over 800 ms logges som `slow_request`.
+
+Målt 11.12.2026 på produktionsbuildet i demo (lokal PostgreSQL, samme maskine, opdigtede tal):
+
+| Kald | Første kald | Efterfølgende |
+|---|---|---|
+| `GET /api/v1/today` | 70 ms i appen (historik 54 ms) | 1–1,5 ms (cache) |
+| `GET /api/v1/overview` | 66 ms | 44–45 ms |
+| `GET /api/v1/system` | 5 ms | 5 ms |
+| Siden `/overview` til dagsbriefen er synlig i browseren | 0,9 s | 0,3–0,9 s |
+
+Tallene er ikke målt på Cloud Run. Når tjenesten kører, måles det samme dér, og live-trinnet tilføjes (forventet 0,3–1 s ved første kald efter cache-udløb, fordi de tre kilder kaldes samtidig).
+
+## Udfasning af den lokale Windows-opstart
+
+`scripts/desktop-*`, `scripts/start-windows.cmd` og den lokale PostgreSQL bevares, indtil Cloud Run kører i drift. Planen står i [MIGRATION.md](MIGRATION.md).

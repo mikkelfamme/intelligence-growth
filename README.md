@@ -6,11 +6,13 @@ Repoet er generisk. Det indeholder kun opdigtede demodata for en fiktiv virksomh
 
 ## Status
 
-Version 1.5.4 er bygget som Next.js + PostgreSQL med en lokal Windows-opstart. Næste skridt er en ombygning til:
+Version 2.0 er bygget som Next.js + PostgreSQL med en lokal Windows-opstart. Ombygningen sker i etaper (se [release-noter](docs/RELEASE_NOTES.md)) mod:
 
 - browser-UI + backend på Google Cloud Run, uden installation på brugerens pc
 - historik fra et BigQuery-marketingmart og dagens tal live fra GA4, Google Ads og Meta
 - nøgler i Secret Manager og login via IAP
+
+Fra version 2.0.3 findes koden til Cloud Run, live-tal, BigQuery-historik og IAP-login. Den er testet med opdigtede svar, men ikke sat i drift. Se [arkitektur](docs/ARCHITECTURE.md) og [planen for skiftet fra Windows-opstarten](docs/MIGRATION.md). Den lokale Windows-opstart virker fortsat og fjernes først, når Cloud Run kører.
 
 Se `CLAUDE.md` for den aftalte målarkitektur.
 
@@ -38,4 +40,4 @@ pnpm test:unit
 pnpm run verify   # fuld kontrol med PostgreSQL, Chromium, build og restore
 ~~~
 
-Mere: [Drift](docs/OPERATIONS.md) · [Database](docs/OPERATIONS-DB.md) · [Måledefinitioner](docs/METRIC_DICTIONARY.md) · [Søgeord](docs/KEYWORDS.md) · [SEO-kalender](docs/SEO_KALENDER.md) · [Klaviyo](docs/KLAVIYO.md) · [Modeller](docs/MODEL_PIPELINE.md)
+Mere: [Release-noter](docs/RELEASE_NOTES.md) · [Arkitektur](docs/ARCHITECTURE.md) · [Skift til Cloud Run](docs/MIGRATION.md) · [Drift](docs/OPERATIONS.md) · [Database](docs/OPERATIONS-DB.md) · [Måledefinitioner](docs/METRIC_DICTIONARY.md) · [Søgeord](docs/KEYWORDS.md) · [SEO-kalender](docs/SEO_KALENDER.md) · [Klaviyo](docs/KLAVIYO.md) · [Modeller](docs/MODEL_PIPELINE.md)

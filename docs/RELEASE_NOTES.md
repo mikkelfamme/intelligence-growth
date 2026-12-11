@@ -1,0 +1,94 @@
+# Release-noter
+
+## 2.0.5 · Etape 6: plan for udfasning af Windows-opstarten
+
+### Nyt
+- **docs/MIGRATION.md** beskriver skiftet fra Windows-opstart til Cloud Run i ni trin. Hvert trin har et kontrolpunkt: Cloud SQL, flytning af data, webtjeneste, IAP, forudberegnet historik, live-tal, worker, to ugers parallel drift og til sidst sletning.
+- **Sletteliste** over scripts, tests og kode, der hører til Windows-opstarten og desktop-login.
+- **Tre muligheder for baggrundsjob** (pg-boss-workeren) med en anbefaling.
+
+### Ikke ændret
+- Ingen filer eller funktioner er fjernet. Windows-opstarten virker som før og slettes først efter parallel drift og en udtrykkelig godkendelse.
+
+## 2.0.4 · Etape 5: alarmer og dagsopsummering
+
+### Nyt
+- **Alarmer.** Under Indstillinger → Alarmer vælger du et nøgletal, hvad det skal sammenlignes med (normal for ugedagen, samme dag sidste uge, i dag mod i går til samme tid eller en fast værdi), en grænse og en alvorlighed. Udløste alarmer står øverst i dagsbriefen, og kritiske alarmer kommer først under »Det skal du gøre«. Under tabellen står det, hvor mange alarmer der er kontrolleret og udløst, og hvor mange der manglede data.
+- **Standardalarmer.** Uden egne alarmer bruges tre: ordrer mere end 25 % under normalen, medieforbrug pr. ordre mere end 30 % over normalen og forbrug i dag mere end 40 % over i går til samme tid. De slås fra, når du laver din første egen alarm.
+- **Dagsopsummering.** Knappen samler kort fortalt, alarmer, ændringer, opgaver og datagrundlag i ét panel. Teksten kan kopieres til en mail eller Teams-besked. Demodata er mærket i teksten.
+
+### Ændret
+- »Kopiér opsummering« ligger nu i dagsopsummeringen og kopierer hele opsummeringen.
+- Overskriften nævner antallet af udløste alarmer.
+
+### Bevidst udeladt
+- Appen sender ikke mails eller beskeder. Det kræver en konkret beslutning om modtagere og afsender.
+- En alarm uden data udløses ikke. Den tælles som »uden data«, så et manglende tal ikke ligner et fald.
+
+## 2.0.3 · Etape 4: arkitektur til Cloud Run
+
+### Nyt
+- **Dagens tal live.** Forsiden kan hente dagens omsætning og ordrer fra GA4 og medieforbrug, klik og visninger fra Google Ads og Meta, pr. time. I dag sammenlignes med i går til samme klokkeslæt. Svarene caches i 3 minutter. Fejler én kilde, vises de andre, og forsiden skriver »delvis«. Slås til med `LIVE_SOURCES`. Google Ads-kontoen for Grants regnes ikke med.
+- **Hurtig historik fra BigQuery.** Med `HISTORY_SOURCE=bigquery` læser forsiden en forudberegnet tabel med én række pr. dag i stedet for martets tunge views. Skabelonen til den planlagte forespørgsel ligger i `deploy/bigquery/agg_daily_kpi.sql`.
+- **Login med IAP.** Med `AUTH_MODE=iap` logger brugerne ind med deres Google Workspace-konto. Appen kontrollerer IAP's signerede token og afviser konti uden for det tilladte domæne.
+- **Cloud Run-skabelon** i `deploy/cloudrun/service.yaml` med nøgler fra Secret Manager og en fast instans uden kold start.
+- **docs/ARCHITECTURE.md** beskriver opbygningen, hvad der er testet, og hvad der afventer adgang. Den indeholder også målte svartider.
+
+### Status
+- Implementeret og testet med opdigtede svar: live-kilder, BigQuery-historik og IAP.
+- Ikke liveverificeret: hverken live-kilderne eller IAP er kørt mod de rigtige tjenester fra appen, og tabellen `agg_daily_kpi` er ikke oprettet.
+- Uden de nye miljøvariabler virker appen som i 2.0.2.
+
+## 2.0.2 · Etape 3: moduler
+
+### Ændret
+- **Kortere navigation.** Kampagner og Funnel ligger nu under ét menupunkt med faner, og det samme gælder Søgeord og SEO-kalender (»SEO og søgeord«). Alle sider og adresser virker som før, og brødkrummen viser, hvor du er.
+- **Datakvalitet øverst på Data og forbindelser** med antal kilder pr. tilstand og hver kildes seneste dato.
+
+### Nyt
+- **Budgettempo på forsiden.** Budgettet med størst afvigelse vises med forbrug mod plan til dato og et skøn ved periodens slutning. Ligger forbruget mere end 10 % fra planen, kommer det med under »Det skal du gøre«.
+
+### Rettet
+- Topbjælken kunne gå ud over skærmkanten på tablets ved lange sidenavne.
+- Demosøgeordet »aarskort familie« er omdøbt til »aarskort familie dyreliv«, så filtertesten igen afprøver delord. Testen fejlede allerede før version 2.0.
+
+
+## 2.0.1 · Etape 2: forsiden »I dag«
+
+### Nyt
+- **Dagsbrief øverst på Mit overblik.** Én sætning siger, hvordan det gik i går sammenlignet med en normal dag af samme ugedag, og hvor mange ting der kræver opmærksomhed.
+- **Tabel med i dag og i går.** For ordrer, omsætning, medieforbrug, medieforbrug pr. ordre, omsætning pr. annoncekrone (MER) og klik vises: i dag indtil nu (og i går til samme tid), i går, ændring mod normalniveauet (gennemsnit af op til fire foregående samme ugedage), ændring mod sidste uge og de seneste 14 dage.
+- **Det har ændret sig.** En ændring markeres kun, hvis den er mindst 15 % fra normalniveauet og usædvanlig for ugedagen (mindst 1,5 standardafvigelser, eller mindst 25 %, når der er for få dage til en standardafvigelse). Små tal markeres ikke. Manglende tal på en dag, der normalt har tal, markeres også.
+- **Det skal du gøre.** Højst fem punkter: kilder med problemer, ændringer i den forkerte retning og de vigtigste handlinger med frist.
+- **Kopiér opsummering** lægger dagsbriefen på udklipsholderen til en mail eller Teams-besked. Intet sendes automatisk.
+- **Svartider.** Alle API-svar har en `Server-Timing`-header. Langsomme kald (over 800 ms) logges. Dagsbriefens svartid vises på siden.
+
+### Teknik
+- Nyt endepunkt `GET /api/v1/today`. Historikken caches i 10 minutter og live-tal i 3 minutter.
+- Live-laget (`src/data/live.ts`) har en fælles grænseflade for GA4, Google Ads og Meta. I demo bruges opdigtede, tydeligt mærkede tal. Uden live-forbindelse siger siden det i stedet for at vise nul.
+
+### Kendte begrænsninger
+- I produktion vises dagens tal først, når live-kilderne fra etape 4 er sat op.
+
+
+## 2.0.0 · Etape 1: designsystem og datatillid
+
+### Nyt
+- **Datatillid altid synlig.** Øverst på alle sider står det, om tallene er demodata, livedata eller en blanding af live- og testdata. Demodata er skraveret, så det ikke kan forveksles med rigtige tal.
+- **Datafriskhed pr. kilde.** Én knap opsummerer kildernes tilstand: opdateret, delvis dækning, forsinket, forældet eller fejl. Panelet viser hver kildes seneste dato i forhold til dens normale forsinkelse (annonceplatforme 1 dag, GA4 2 dage, Search Console 3 dage) og om kilden leverer live-, demo- eller testdata.
+- **Kom godt i gang.** Uden forbundne kilder viser overblikket de fire første forbindelser, der skal sættes op.
+- **Brugerens navn og initialer** kommer fra `WORKSPACE_OWNER_NAME` og ikke længere fra koden.
+
+### Ændret
+- Nyt farve- og typografisystem: farve bruges til data og tilstand, mens rammen holdes i blæk og neutrale flader. Ens tal-bredde (tabulære tal), roligere overskrifter og en ny mørk tilstand.
+- Navigationen er grupperet efter arbejdsgang: Dagligt, Performance, Søgning, Indsigt og System. Ingen moduler er fjernet.
+- Topbjælken bliver stående ved scroll.
+- Indlæsning vises med en tydeligere aktivitet.
+
+### Oprydning
+- Døde links i driftsdokumentationen er fjernet.
+- `tsconfig.tsbuildinfo` er fjernet fra repoet (den var allerede i `.gitignore`).
+
+### Kendte begrænsninger
+- Forsiden svarer endnu ikke på »i dag og i går«. Det kommer i etape 2.
+- Live-tal for i dag virker stadig kun i den lokale udviklingsopsætning. Cloud Run-arkitekturen kommer i etape 4.

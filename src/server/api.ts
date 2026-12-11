@@ -7,6 +7,7 @@ import { desktopProfile, owner } from "./auth";
 import { AppError, appAsOf, assertStorable, checkedObject, fieldsSchema, ibKey, localDay, recordSchemas, scopeSchema, scopeFor } from "./contracts";
 import type { Fields } from "./contracts";
 import { calculatePage, forecastFor, funnelOverview, metricBreakdown, overview, scopeFacts } from "./marketing";
+import { todayBrief } from "./today";
 import { campaignFunnel, campaignPortfolio, changeCampaignIdea, refreshCampaignReviews } from "./campaigns";
 import { keywordPlanner, keywordResearch, keywordSearchConsole } from "./keywords";
 import { refreshSeoReminders } from "./seo-checks";
@@ -250,6 +251,7 @@ async function dispatch(path:string[],method:string,params:Fields,body:Fields,mo
   }
   if(method==="GET") {
     if(joined==="overview") return completed(await overview(params,mode));
+    if(joined==="today") return completed(await todayBrief(mode));
     if(joined==="campaigns/portfolio") return completed(await campaignPortfolio(params,mode));
     if(joined==="campaigns/funnel") return completed(await campaignFunnel(params,mode));
     if(joined==="purchase-journeys") return completed(await purchaseJourneys(params,mode));
@@ -338,7 +340,7 @@ function openApi() {
     paths["/"+url]={get:getOperation,...(!readOnlyKinds.has(kind)?{post:postOperation(recordSchemas[kind],201)}:{})};
     paths[`/${url}/{id}`]={parameters:[{in:"path",name:"id",required:true,schema:jsonSchema(z.uuid())}],get:getOperation,...(!readOnlyKinds.has(kind)?{patch:postOperation(fieldsSchema)}:{})};
   }
-  const pathsGet=["overview","metrics","search","funnel/summary","campaigns/portfolio","campaigns/funnel","economy/channels","purchase-journeys","system","keywords/research","seo/suggestions","budgets/{id}/forecast","audiences/cohorts","audiences/{id}/evaluation","connections/options","evidence/{id}","reports/{id}/download","exports/{id}/download","jobs/{id}"];
+  const pathsGet=["overview","today","metrics","search","funnel/summary","campaigns/portfolio","campaigns/funnel","economy/channels","purchase-journeys","system","keywords/research","seo/suggestions","budgets/{id}/forecast","audiences/cohorts","audiences/{id}/evaluation","connections/options","evidence/{id}","reports/{id}/download","exports/{id}/download","jobs/{id}"];
   for(const url of pathsGet) paths["/"+url]={get:{...getOperation,parameters:["from","to","product","market","channel"].map(name=>({in:"query",name,schema:jsonSchema(scopeSchema.shape[name as keyof typeof scopeSchema.shape])}))}};
   const jobs=["rules/recompute","seo/pages/{id}/check","seo/checks/{id}/analyse","connections/{id}/verify","sync-runs","exports","jobs/{id}/cancel"];
   const posts=["budgets/{id}/forecast","campaigns/ideas","keywords/planner","keywords/search-console","audiences/{id}/evaluate","audiences/overlap","audiences/{id}/export-preview","seo/plans/{id}/calculate","seo/suggestions","assistant/query","imports/preview","imports/{id}/commit","reports/generate",...Array.from(journeyOps,x=>`journeys/{id}/${x}`)];
@@ -348,8 +350,14 @@ function openApi() {
   return {openapi:"3.1.0",info:{title:"Intelligence & Growth",version:"1.0.0"},servers:[{url:"/api/v1"}],paths,components:{schemas:{Scope:jsonSchema(scopeSchema),Record:jsonSchema(fieldsSchema)}}};
 }
 
+function serverTiming(started:number,result:unknown) {
+  const total=performance.now()-started;
+  const steps=result&&typeof result==="object"&&"timing" in result&&result.timing&&typeof result.timing==="object"?Object.entries(result.timing as Record<string,number>):[];
+  return [...steps.map(([name,ms])=>`${name};dur=${Number(ms).toFixed(0)}`),`app;dur=${total.toFixed(1)}`].join(", ");
+}
 export async function apiRequest(request:Request,path:string[]) {
   const requestId=randomUUID();
+  const started=performance.now();
   try {
     const auth=await owner(request);
     const method=request.method;
@@ -364,7 +372,10 @@ export async function apiRequest(request:Request,path:string[]) {
     if(outcome instanceof Response) return outcome;
     const result=outcome.data;
     const meta={schema_version:"1.0",data_mode:auth.mode,as_of:appAsOf(auth.mode),coverage_status:result&&typeof result==="object"&&"coverage" in result?result.coverage:"unknown",snapshot_id:result&&typeof result==="object"&&"snapshotId" in result?result.snapshotId:null};
-    return Response.json({request_id:requestId,data:result,warnings:[],meta},{status:outcome.status,headers:linkHeaders()});
+    const timing=serverTiming(started,result);
+    const elapsed=performance.now()-started;
+    if(elapsed>800) console.info(JSON.stringify({event:"slow_request",request_id:requestId,path:joined,ms:Math.round(elapsed)}));
+    return Response.json({request_id:requestId,data:result,warnings:[],meta},{status:outcome.status,headers:{...linkHeaders(),"Server-Timing":timing}});
   } catch(error) {
     const typed=error instanceof Error&&["AppError","DomainError","SourceError","KlaviyoError"].includes(error.name);
     const failure=typed?error as AppError & {fieldErrors?:unknown;retryAfterMs?:number}:null;

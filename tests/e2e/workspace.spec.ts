@@ -242,9 +242,11 @@ test("G11 G12 filtre, personligt layout, eksport og genindlæsning",async({page}
   await filter.locator('input[name="to"]').fill("2026-11-23");
   await filter.getByRole("button",{name:/Anvend|Vis periode/}).click();
   await expect(page).toHaveURL(/from=2026-11-12/);
-  await page.getByRole("link",{name:"Funnel",exact:true}).click();
-  await expect(page).toHaveURL(/from=2026-11-12/);
-  await page.getByRole("link",{name:"SEO-kalender",exact:true}).click();
+  await page.getByRole("link",{name:"Kampagner",exact:true}).first().click();
+  await page.getByRole("navigation",{name:/Visninger under Kampagner/}).getByRole("link",{name:"Funnel",exact:true}).click();
+  await expect(page).toHaveURL(/funnel.*from=2026-11-12/);
+  await page.getByRole("link",{name:"SEO og søgeord",exact:true}).click();
+  await page.getByRole("navigation",{name:/Visninger under SEO og søgeord/}).getByRole("link",{name:"SEO-kalender",exact:true}).click();
   await expect(page).toHaveURL(/from=2026-11-12/);
   await page.getByRole("link",{name:"Økonomi",exact:true}).click();
   await expect(page).toHaveURL(/from=2026-11-12/);

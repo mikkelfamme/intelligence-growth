@@ -1,0 +1,73 @@
+# Cloud Run-tjeneste for webappen (Knative-format til `gcloud run services replace`).
+#
+# Skabelon: erstat ${...} lokalt eller i CI. Rigtige værdier må ikke committes.
+#   ${SERVICE}            tjenestens navn, fx growth
+#   ${REGION}             fx europe-north1
+#   ${IMAGE}              fx europe-north1-docker.pkg.dev/<projekt>/growth/web:2.0.3
+#   ${SERVICE_ACCOUNT}    runtime-identitet med læseadgang til BigQuery, GA4 og Secret Manager
+#   ${IAP_AUDIENCE}       IAP-målgruppen (se docs/ARCHITECTURE.md)
+#   ${WORKSPACE_DOMAIN}   det Google Workspace-domæne, der må logge ind
+#   ${CLOUD_SQL}          <projekt>:<region>:<instans> for appens tilstandsdatabase
+#
+# Nøgler hentes fra Secret Manager med secretKeyRef. Miljøvariabler med WORKSPACE_* sættes
+# som almindelige værdier eller ligeledes fra Secret Manager.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: ${SERVICE}
+  labels:
+    cloud.googleapis.com/location: ${REGION}
+  annotations:
+    run.googleapis.com/ingress: internal-and-cloud-load-balancing
+    run.googleapis.com/launch-stage: GA
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"   # ingen kold start, når forsiden åbnes om morgenen
+        autoscaling.knative.dev/maxScale: "3"
+        run.googleapis.com/cpu-throttling: "false"
+        run.googleapis.com/startup-cpu-boost: "true"
+        run.googleapis.com/cloudsql-instances: ${CLOUD_SQL}
+    spec:
+      serviceAccountName: ${SERVICE_ACCOUNT}
+      containerConcurrency: 40
+      timeoutSeconds: 60
+      containers:
+        - image: ${IMAGE}
+          ports:
+            - containerPort: 8080
+          resources:
+            limits: { cpu: "1", memory: 1Gi }
+          startupProbe:
+            httpGet: { path: /api/health }
+            periodSeconds: 3
+            failureThreshold: 20
+          env:
+            - { name: APP_MODE, value: production }
+            - { name: AUTH_MODE, value: iap }
+            - { name: IAP_AUDIENCE, value: "${IAP_AUDIENCE}" }
+            - { name: IAP_ALLOWED_DOMAIN, value: "${WORKSPACE_DOMAIN}" }
+            - { name: HISTORY_SOURCE, value: bigquery }
+            - { name: LIVE_SOURCES, value: "ga4,google_ads,meta" }
+            - { name: GA4_USE_ADC, value: "true" }
+            - { name: BIGQUERY_USE_ADC, value: "true" }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: growth-database-url, key: latest } }
+            - name: APP_ENCRYPTION_KEY
+              valueFrom: { secretKeyRef: { name: growth-app-encryption-key, key: latest } }
+            - name: GOOGLE_ADS_DEVELOPER_TOKEN
+              valueFrom: { secretKeyRef: { name: growth-google-ads-developer-token, key: latest } }
+            - name: GOOGLE_ADS_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: growth-google-ads-client-id, key: latest } }
+            - name: GOOGLE_ADS_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: growth-google-ads-client-secret, key: latest } }
+            - name: GOOGLE_ADS_REFRESH_TOKEN
+              valueFrom: { secretKeyRef: { name: growth-google-ads-refresh-token, key: latest } }
+            - name: META_ACCESS_TOKEN
+              valueFrom: { secretKeyRef: { name: growth-meta-access-token, key: latest } }
+            # WORKSPACE_* (konto-id'er, projekt, domæne) tilføjes her eller med
+            # `gcloud run services update --update-env-vars` fra en lokal fil, der ikke committes.
+  traffic:
+    - percent: 100
+      latestRevision: true

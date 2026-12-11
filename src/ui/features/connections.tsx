@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { array, count, dateText, number, object, scoped, string, useLoad, type Data, type Entry } from "../api";
 import { Card, Definition, Details, Fault, Loading, PageHeader, Status } from "../primitives";
+import { DataQualityCard } from "../trust-bar";
 import { OperationResult, useOperation } from "../operations";
 import { options, RecordModule, type InputField } from "../records";
 import { useWorkspace } from "../workspace";
@@ -21,10 +22,10 @@ const connectionFields: InputField[] = [
 ];
 
 export function Connections() {
-  const { mode, workspaceLive } = useWorkspace();
+  const { mode, workspaceLive, trust, href } = useWorkspace();
   if (workspaceLive) return <>
     <PageHeader title="Data og forbindelser" description="Tilslut dine konti, og se hvilke dage tallene dækker." />
-    <div className="content-stack"><WorkspaceConnections /><ObservedData /><div className="panel-grid"><Importer /><SystemPanel /></div></div>
+    <div className="content-stack"><DataQualityCard trust={trust} href={href} /><WorkspaceConnections /><ObservedData /><div className="panel-grid"><Importer /><SystemPanel /></div></div>
   </>;
   return <RecordModule route="/connections" title="Data og forbindelser" singular="forbindelse" description="Se datadækning, verificer kapabiliteter og følg synkroniseringer."
     tableTitle="Datakilder" fields={connectionFields} columns={[
@@ -34,6 +35,7 @@ export function Connections() {
         : <Status value="unverified" label={data.source === "fixture" ? "Fixtureafprøvet" : "Afventer liveverificering"} /> },
     ]}
     details={(entry, refresh) => <ConnectionDetails entry={entry} refresh={refresh} />}
+    before={<DataQualityCard trust={trust} href={href} />}
     after={<div className="content-stack">{mode !== "demo" && mode !== "test" && <ObservedData />}<div className="panel-grid"><Importer /><SystemPanel /></div></div>} />;
 }
 

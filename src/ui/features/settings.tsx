@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Archive, Calculator, Download, Plus, RotateCcw, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { alertBases } from "../../domain/alerts";
+import { todayMetrics } from "../../domain/today";
 import { isRetiredSetting } from "../../domain/workspace-visibility";
 import { count, object, request, rows, scoped, string, title, useLoad, type Collection, type Data, type Entry, type Scope } from "../api";
 import { modules } from "../nav";
@@ -63,6 +65,16 @@ const definitions: Record<string, { title: string; details: string; fields: Inpu
     { name: "thresholds", label: "Tærskler", type: "json", help: 'Eksempel {"absoluteBudgetOverrun":"5000","relativeBudgetOverrun":0.1}.' },
     { name: "fieldIds", label: "Egne felter i reglen", type: "json", help: "Tilføj de stabile felt-id’er i en liste." },
     { name: "description", label: "Forklaring", type: "textarea" },
+  ] },
+  alert: { title: "Alarmer", details: "Få besked på forsiden, når et nøgletal passerer din grænse. Uden egne alarmer bruges tre standardalarmer: færre ordrer, dyrere ordrer og højt forbrug i dag. Intet sendes ud af appen.", fields: [
+    inputName,
+    { name: "metric", label: "Nøgletal", type: "select", required: true, default: "orders", choices: todayMetrics.map(({ key, label }) => ({ value: key, label })) },
+    { name: "basis", label: "Sammenlign", type: "select", required: true, default: "normal", choices: alertBases.map(([value, label]) => ({ value, label })) },
+    { name: "condition", label: "Alarm når tallet er", type: "select", required: true, default: "below", choices: options(["below", "Under grænsen"], ["above", "Over grænsen"]) },
+    { name: "severity", label: "Alvorlighed", type: "select", required: true, default: "attention", choices: options(["info", "Information"], ["attention", "Opmærksomhed"], ["critical", "Kritisk"]) },
+    { name: "threshold", label: "Grænse", type: "number", required: true, min: 0, default: 25, full: true, help: "I procent, når du sammenligner (25 betyder 25 %). Ved absolut værdi i nøgletallets enhed, fx kroner." },
+    { name: "active", label: "Aktiveret", type: "checkbox", default: true },
+    { name: "description", label: "Hvad gør du, når alarmen går?", type: "textarea" },
   ] },
   action_policy: { title: "Prioritering af handlinger", details: "Vægt frist, betydning, datastyrke og indsats.", fields: [
     { ...inputName, default: "Prioriteringspolitik" },

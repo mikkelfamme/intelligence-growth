@@ -23,6 +23,8 @@ import { scopeFacts, recordName } from "./marketing";
 import { recentJobs } from "./queue";
 import { listObservedExtracts } from "./observed-import";
 import { workspaceLiveEnabled } from "./workspace-live";
+import { workspaceConfig } from "../config/workspace";
+import { initials } from "../domain/data-trust";
 
 const routeNames:Record<string,string>={action:"actions",budget:"budget",audience:"audiences",campaign:"campaigns",seo_check:"seo",keyword:"keywords",report:"reports",connection:"connections",setting:"settings"};
 const clean=(data:unknown)=>JSON.parse(JSON.stringify(data)) as Fields;
@@ -237,6 +239,7 @@ export async function systemOverview() {
   const hasLiveMeasurements=connections.some(row=>row.data.workspaceLive===true&&row.data.provider!=="klaviyo"&&row.data.source==="provider"&&row.data.lastSuccess);
   const recordedThrough=hasLiveMeasurements?undefined:(businessDates.length?businessDates:latest).map(({to})=>to).sort()[0];
   return {mode,dataMode:mode,appVersion:manifest.version,desktopProfile:profile,
+    owner:{name:workspaceConfig.ownerName,initials:initials(workspaceConfig.ownerName)},organization:workspaceConfig.organizationName,
     workspaceLive:profile==="workspace"&&workspaceLiveEnabled(mode),
     demoInstance:mode==="demo"||profile==="workspace"?process.env.APP_DEMO_INSTANCE:undefined,
     asOf:appAsOf(mode),recordedThrough,authenticationConfigured:authenticationConfigured(),web:"working",

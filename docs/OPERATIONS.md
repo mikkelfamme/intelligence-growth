@@ -4,7 +4,7 @@
 
 Brug en ny projektmappe og en tom PostgreSQL-database. Installér med **pnpm install --frozen-lockfile** og **uv sync --project analytics --locked --python 3.12**. **pnpm run setup** automatiserer installation, migration og seed i den lokale demo. **pnpm run doctor** kontrollerer de lokale værktøjer.
 
-Produktion kører som en Next.js Node-server og en separat TypeScript-worker med det låste Pythonmiljø. Brug separate databaser og credentials for produktion og demo. Produktionsopsætningen kræver en HTTPS-adresse, OIDC-konfiguration og dedikeret adgang til projektets egen database. [Aktiveringsliste](ACTIVATION_CHECKLIST.md)
+Produktion kører som en Next.js Node-server og en separat TypeScript-worker med det låste Pythonmiljø. Brug separate databaser og credentials for produktion og demo. Produktionsopsætningen kræver en HTTPS-adresse, OIDC-konfiguration og dedikeret adgang til projektets egen database.
 
 Med Compose sættes APP_MODE=production, APP_BASE_URL, GROWTH_DB_NAME=intelligence_production, GROWTH_DB_PASSWORD og GROWTH_RUNTIME_ENV gennem miljøets secretlager og konfiguration. Brug variablerne i .env.example og en stærk URL-sikker databaseadgangskode. Sæt GROWTH_BACKUP_MOUNT til en uafhængig backupdisk. Bind webporten til en privat HTTPS-proxy med korrekt Host og forwarding. Web og database er bundet til loopback på værten.
 
@@ -36,7 +36,7 @@ BigQuery har loft pr. forespørgsel, tørkørsel og atomisk reservation af dagli
 
 Store uploadfiler krypteres før kølagring. Forhåndsvisninger udløber efter 24 timer. Udløbne payloads fjernes fra afsluttede importjobs ved vedligeholdelse. Downloadlinks kræver ejeradgang. Logs bruger request- og job-id'er og fejlkoder. [Opbevaring og HMAC](OPERATIONS-DB.md)
 
-Kør **pnpm run test:restore** til en ny database. Kontrollen sammenligner checksum for tabeller og artefakter, genåbner en Meridian-posterior og genberegner et gemt scenarie. En særskilt øvelse i det valgte hostingmiljø skal dokumentere opnået RPO og RTO. [Testrapport](TEST_REPORT.md)
+Kør **pnpm run test:restore** til en ny database. Kontrollen sammenligner checksum for tabeller og artefakter, genåbner en Meridian-posterior og genberegner et gemt scenarie. En særskilt øvelse i det valgte hostingmiljø skal dokumentere opnået RPO og RTO.
 
 På et netværk med administreret TLS-proxy kan Dockerbygningen bruge miljøets godkendte CA som en midlertidig BuildKit-secret. Ingen ekstra CA kopieres til slutbillederne, og certifikatkontrollen er aktiv gennem installationen.
 

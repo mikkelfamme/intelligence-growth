@@ -86,7 +86,7 @@ test("skjuler akvarium og dyr i søgning og forslag, bevarer gemte søgeord og h
   await page.goto("/keywords?from=2026-10-27&to=2026-11-23");
   const measured = page.getByRole("region", { name: "Søgeord med data fra Search Console" });
   await expect(measured.getByText("akvarium billetter", { exact: true })).toBeVisible();
-  await expect(measured.getByText("aarskort familie", { exact: true })).toBeVisible();
+  await expect(measured.getByText("aarskort familie dyreliv", { exact: true })).toBeVisible();
 
   const saved = `akvarium og dyr ${crypto.randomUUID()}`;
   await page.getByRole("button", { name: "Gem eget søgeord", exact: true }).click();
@@ -108,7 +108,7 @@ test("skjuler akvarium og dyr i søgning og forslag, bevarer gemte søgeord og h
   await input.fill("akvarium");
   await input.press("Enter");
   await expect(filter.getByRole("button", { name: "Fjern akvarium fra filteret" })).toBeVisible();
-  await expect(measured.getByText("aarskort familie", { exact: true })).toBeVisible();
+  await expect(measured.getByText("aarskort familie dyreliv", { exact: true })).toBeVisible();
   await expect(measured.getByText("akvarium billetter", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Filteret skjuler alle idéer", { exact: true })).toBeVisible();
 
@@ -119,7 +119,7 @@ test("skjuler akvarium og dyr i søgning og forslag, bevarer gemte søgeord og h
   await page.reload();
   await expect(filter.getByRole("button", { name: "Fjern akvarium fra filteret" })).toBeVisible();
   await expect(filter.getByRole("button", { name: "Fjern dyr fra filteret" })).toBeVisible();
-  await expect(measured.getByText("aarskort familie", { exact: true })).toBeVisible();
+  await expect(measured.getByText("aarskort familie dyreliv", { exact: true })).toBeVisible();
   await expect(measured.getByText("akvarium billetter", { exact: true })).toHaveCount(0);
 
   await page.getByLabel("Søgeord eller emne").fill("akvarium billet");
@@ -127,7 +127,7 @@ test("skjuler akvarium og dyr i søgning og forslag, bevarer gemte søgeord og h
   await expect(page.getByText("Filteret skjuler alle søgeord med målinger", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ryd søgning", exact: true }).click();
   await expect(page.getByLabel("Søgeord eller emne")).toHaveValue("");
-  await expect(measured.getByText("aarskort familie", { exact: true })).toBeVisible();
+  await expect(measured.getByText("aarskort familie dyreliv", { exact: true })).toBeVisible();
   await expect(filter.getByRole("button", { name: "Fjern dyr fra filteret" })).toBeVisible();
 
   await filter.getByLabel("Ord skal findes som").selectOption("contains");

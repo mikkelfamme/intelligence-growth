@@ -1,0 +1,86 @@
+# Fra Windows-opstart til Cloud Run
+
+Planen for etape 6. **Intet er slettet endnu.** Den lokale Windows-opstart virker, indtil Cloud Run kører i drift og trinene herunder er kontrolleret. Sletningen kræver en udtrykkelig godkendelse.
+
+## 1. Hvad den lokale opstart gør i dag
+
+| Del | Filer | Erstattes af |
+|---|---|---|
+| Starter app, worker og PostgreSQL på brugerens pc | `scripts/start-windows.cmd`, `scripts/desktop-runtime.mjs`, `scripts/desktop-child.mjs` | Cloud Run-tjenesten (`deploy/cloudrun/service.yaml`) |
+| Henter Node, pnpm og PostgreSQL til en lokal cache | `scripts/windows-tool-cache.mjs`, `scripts/local-postgres-init.mjs` | Containerbilledet (`Dockerfile`) |
+| Åbner demoen på Windows | `scripts/open-demo-windows.mjs` | Demo på Cloud Run eller `scripts/local.sh demo` for udviklere |
+| Login med engangskode fra opstartsscriptet | Desktop-delen af `src/server/auth.ts` (`desktopSettings`, `redeemBrowserWorkspace`, `/auth/desktop-browser`) | IAP (`AUTH_MODE=iap`) |
+| Lokal database | PostgreSQL på pc'en | Cloud SQL for PostgreSQL. Det samme skema og de samme migrationer |
+| Baggrundsjob (synkronisering, regler, backup) | `src/server/worker.ts`, `src/server/queue.ts` (pg-boss) | Bevares indtil videre. Se afsnit 3 |
+
+## 2. Rækkefølge
+
+Hvert trin har et kontrolpunkt. Gå først videre, når kontrolpunktet er opfyldt.
+
+1. **Cloud SQL og hemmeligheder.** Opret en PostgreSQL-instans i EU og nøglerne i Secret Manager (navnene står i `deploy/cloudrun/service.yaml`). Kør `pnpm db:migrate` mod den nye database.
+   *Kontrol:* `GET /api/health` svarer `ok` fra en testrevision.
+2. **Flyt data.** Tag en krypteret backup fra den lokale app (Indstillinger → Sikkerhedskopi), og gendan den i Cloud SQL med `scripts/restore.ts`.
+   *Kontrol:* Antal handlinger, kampagner og noter er det samme lokalt og i skyen.
+3. **Deploy webtjenesten** med `HISTORY_SOURCE=postgres` og uden `LIVE_SOURCES`. Det er den samme opførsel som lokalt.
+   *Kontrol:* Forsiden viser de samme tal for i går som den lokale app.
+4. **IAP.** Slå IAP til, og sæt `AUTH_MODE=iap`.
+   *Kontrol:* En konto fra Workspace-domænet kommer ind. En privat Gmail-konto og en direkte kørsel mod tjenestens run.app-adresse bliver afvist.
+5. **Forudberegnet historik.** Opret `agg_daily_kpi` og den planlagte forespørgsel (`deploy/bigquery/agg_daily_kpi.sql`), og skift til `HISTORY_SOURCE=bigquery`.
+   *Kontrol:* Tallene for de seneste 14 dage er de samme som i trin 3, inden for afrunding. `history`-trinnet i `Server-Timing` er under 1 sekund ved første kald.
+6. **Live-tal.** Sæt `LIVE_SOURCES=ga4,google_ads,meta`.
+   *Kontrol:* »I dag« på forsiden stemmer med GA4 Realtime, Google Ads og Meta Ads Manager, inden for kildernes egen forsinkelse. Grants-kontoen er ikke med.
+7. **Worker.** Se afsnit 3.
+   *Kontrol:* En planlagt synkronisering kører færdig, og en backup ender i backupdestinationen.
+8. **To uger parallelt.** Den lokale app bruges kun til at læse. Afvigelser noteres.
+   *Kontrol:* Ingen uforklarede afvigelser.
+9. **Sletning** efter godkendelse (afsnit 4).
+
+## 3. Baggrundsjob
+
+Workeren kører synkroniseringer, regler, modelkørsler, eksport og backup via pg-boss i PostgreSQL. Den har ingen HTTP-port og skal køre konstant. Mulighederne er:
+
+| Mulighed | Fordel | Ulempe |
+|---|---|---|
+| **A. Behold workeren som én altid kørende instans** (Dockerfile-målet `worker`), fx som Cloud Run worker pool eller på en lille VM | Ingen kodeændring. Afprøvet | Koster en instans døgnet rundt. Kontrollér, at den valgte Cloud Run-type er tilgængelig i regionen |
+| **B. Cloud Scheduler + Cloud Run Jobs** | Betaler kun for kørselstid. Ingen kø i databasen | Kræver en kørselstilstand »kør forfaldne job og stop« i `worker.ts` og en omskrivning af jobstyringen |
+| **C. Lad BigQuery overtage synkroniseringen** | Martet indlæses allerede uden for appen. Appen behøver ikke kopiere data | Lokale funktioner, der læser fra PostgreSQL-fakta, skal flyttes til BigQuery først |
+
+**Anbefaling:** Brug A ved skiftet, så der kun ændres én ting ad gangen. Planlæg C bagefter. Når historikken og dagens tal kommer fra BigQuery og live-API'erne, er det meste af synkroniseringen overflødig. Så er pg-boss kun nødvendig til eksport, backup og modelkørsler, som kan blive til Cloud Run Jobs (B).
+
+## 4. Sletteliste
+
+Filerne slettes først efter trin 8 og en udtrykkelig godkendelse. Testene for de samme dele slettes samtidig, så testsuiten forbliver grøn.
+
+**Scripts**
+- `scripts/start-windows.cmd`
+- `scripts/desktop-runtime.mjs`
+- `scripts/desktop-child.mjs`
+- `scripts/windows-tool-cache.mjs`
+- `scripts/local-postgres-init.mjs`
+- `scripts/open-demo-windows.mjs`
+
+**Tests**
+- `tests/unit/desktop-runtime.test.mjs`
+- `tests/unit/windows-tool-cache.test.mjs`
+- `tests/unit/local-postgres-init.test.mjs`
+- `tests/integration/desktop-auth.test.ts`
+- `tests/security/desktop-browser.test.ts`
+
+**Kode, der skal ændres (ikke slettes som filer)**
+- `src/server/auth.ts`: desktop-tilstanden (`desktopSettings`, `requireDesktopRequest`, `browserWorkspace`, `redeemBrowserWorkspace`). OIDC-login kan blive som alternativ til IAP.
+- `app/auth/desktop-browser/route.ts`: slettes sammen med desktop-tilstanden.
+- `src/ui/workspace.tsx`, `src/ui/primitives.tsx`, `src/server/workspace-service.ts`: tekster og knapper, der henviser til Start-Arbejdsrum.cmd.
+- `package.json`: scripts, der kun bruges af Windows-opstarten.
+- `docs/OPERATIONS.md`, `README.md`: afsnit om Windows-opstart erstattes af en henvisning til denne fil og `docs/ARCHITECTURE.md`.
+
+**Bevares**
+- `scripts/local.sh` (demo, e2e og udvikling på Linux og macOS).
+- `src/server/worker.ts` og `src/server/queue.ts`, indtil afsnit 3 er besluttet.
+- `scripts/migrate.ts`, `scripts/backup.ts`, `scripts/restore.ts`, `scripts/seed.ts`.
+
+## 5. Beslutninger, der venter
+
+- Hvilken Google Cloud-region og hvilket projekt tjenesten skal ligge i.
+- Mulighed A, B eller C for baggrundsjob.
+- Om OIDC-login skal bevares som alternativ til IAP.
+- Hvornår den lokale database må slettes på pc'en (efter trin 8 og en kontrolleret backup).

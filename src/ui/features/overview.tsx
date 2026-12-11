@@ -16,6 +16,7 @@ import { useWorkspace } from "../workspace";
 import { ActionStatusControl, isUrgentAction } from "./action-status";
 import type { CampaignItem, CampaignPortfolio } from "./campaign-data";
 import styles from "./cockpit.module.css";
+import { TodayBrief } from "./today";
 
 type MetricDescription = { label: string; path: string; icon: typeof Wallet; definition: string };
 const metricDescriptions: Record<string, MetricDescription> = {
@@ -135,10 +136,12 @@ export function Overview() {
   };
 
   return <>
-    <PageHeader title="Mit overblik" description="Resultater, fulgte kampagner og handlinger i den valgte periode." action={<div className="button-row">
+    <PageHeader title="Mit overblik" description="I dag og i går øverst. Herunder resultater, fulgte kampagner og handlinger for den valgte periode." action={<div className="button-row">
       <button className="button" onClick={() => { setNoteSaved(false); setNoteDialog(true); }}><NotebookPen size={15} aria-hidden /><span>Dagsnotat</span></button>
       <button className="button primary" onClick={() => setLayoutDialog(true)}><SlidersHorizontal size={15} aria-hidden /><span>Tilpas overblik</span></button>
     </div>} />
+    <TodayBrief actions={actions} forecast={object(record?.forecast)} />
+    <h2 className="section-label">Valgt periode · {dateText(scope.from, false)} – {dateText(scope.to)}</h2>
     {response.loading && !record ? <Loading /> : response.error ? <Fault error={response.error} retry={response.reload} /> : <>
       <div className="kpi-grid">{(displayed.length ? displayed : suggestedMetrics).map((key) =>
         <MetricCard key={key} name={key} metric={object(metrics[key])} change={object(object(record?.changes)[key])}

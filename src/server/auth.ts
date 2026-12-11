@@ -6,6 +6,7 @@ import { connection } from '../db/client'
 import { loopback, readMode, type DataMode } from '../db/config'
 import { AppError } from '../db/errors'
 import { owners, sessions } from '../db/schema'
+import { iapEnabled, iapUser } from './iap'
 
 const TTL_SECONDS = 8 * 60 * 60
 const STATE_SECONDS = 10 * 60
@@ -217,6 +218,11 @@ export async function owner(request: Request): Promise<Owner> {
     await connection()
     return { id: `${mode}-mikkel`, mode }
   }
+  if (iapEnabled()) {
+    // Cloud Run bag IAP: Google har logget brugeren ind; appen verificerer IAP's signerede JWT.
+    const user = await iapUser(request)
+    return { id: user.id, mode }
+  }
   const settings = authSettings()
   const token = cookie(request, cookieName(settings.base, 'session'))
   if (!token || !tokenPattern.test(token)) throw new AppError('authentication_required', 'Log ind som appens ejer.', 401)
@@ -308,6 +314,8 @@ function externalLoginSettings(): Settings {
 }
 
 export async function startLogin(request: Request): Promise<Response> {
+  // Bag IAP er brugeren allerede logget ind af Google, når forespørgslen når appen.
+  if (iapEnabled()) return Response.redirect(new URL('/overview', request.url), 303)
   const settings = externalLoginSettings()
   const config = await oidcConfig(settings)
   const verifier = oidc.randomPKCECodeVerifier()
@@ -349,6 +357,8 @@ export async function finishLogin(request: Request): Promise<Response> {
 
 export async function logout(request: Request): Promise<Response> {
   guardOrigin(request)
+  // IAP's eget log-ud-endpoint rydder IAP-cookien.
+  if (iapEnabled()) return Response.redirect(new URL('/_gcp_iap/clear_login_cookie', request.url), 303)
   const settings = externalLoginSettings()
   const token = cookie(request, cookieName(settings.base, 'session'))
   if (token && tokenPattern.test(token)) {

@@ -8,8 +8,10 @@ import {
 import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Temporal } from "@js-temporal/polyfill";
 import { ApiError, array, dateText, defaultScope, localDate, object, rows, scoped, shiftDate, string, title, useLoad, type Data, type Scope } from "./api";
-import { BrandIcon, dataRoutes, modules, navigation } from "./nav";
+import { BrandIcon, dataRoutes, moduleTabs, modules, navigation, parentModule } from "./nav";
 import { Drawer, Fault } from "./primitives";
+import { Onboarding, TrustBar, useDataTrust } from "./trust-bar";
+import type { DataTrust } from "../domain/data-trust";
 import { Overview } from "./features/overview";
 import { Actions, Budgets } from "./features/marketing";
 import { Campaigns } from "./features/campaigns";
@@ -30,6 +32,7 @@ type WorkspaceState = {
   asOf: string;
   refreshStatus: () => void;
   dirty: (dirty: boolean) => void;
+  trust: DataTrust;
 };
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
@@ -108,6 +111,10 @@ export function Workspace({ module }: { module: string }) {
   const mode = string(health.meta?.data_mode ?? health.data?.mode ?? health.data?.dataMode, "production");
   const localWorkspace = health.data?.desktopProfile === "workspace";
   const appVersion = string(health.data?.appVersion);
+  const owner = object(health.data?.owner);
+  const ownerInitials = string(owner.initials, "·");
+  const ownerName = string(owner.name, "Mit arbejdsrum");
+  const trust = useDataTrust(health.data?.connections, today, mode);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -163,8 +170,9 @@ export function Workspace({ module }: { module: string }) {
 
   const href = (path: string, extra?: Record<string, string | undefined>) => scoped(path, scope, extra);
   const active = modules.find((value) => value.id === module);
-  const group = navigation.find((value) => value.items.some((item) => item.id === module));
-  const context = { module, scope, href, filters, mode, workspaceLive: health.data?.workspaceLive === true, asOf, refreshStatus: health.reload, dirty: setDirty };
+  const group = navigation.find((value) => value.items.some((item) => item.id === parentModule(module)));
+  const parent = modules.find((value) => value.id === parentModule(module));
+  const context = { module, scope, href, filters, mode, workspaceLive: health.data?.workspaceLive === true, asOf, refreshStatus: health.reload, dirty: setDirty, trust };
   const component = {
     overview: Overview, actions: Actions, budget: Budgets, campaigns: Campaigns, audiences: Audiences, funnel: Funnel, seo: SeoCalendar,
     keywords: Keywords, journeys: PurchaseJourneys, "message-flows": Journeys, assistant: Assistant,
@@ -194,7 +202,7 @@ export function Workspace({ module }: { module: string }) {
     <div className="shell" data-collapsed={collapsed}>
       <a href="#main" className="skip-link">Gå til indhold</a>
       <aside className="sidebar" aria-label="Hovednavigation">
-        <Sidebar module={module} href={href} collapsed={collapsed} />
+        <Sidebar module={module} href={href} collapsed={collapsed} owner={ownerName} ownerInitials={ownerInitials} />
       </aside>
       <div className="workspace">
         <header className="topbar">
@@ -204,14 +212,14 @@ export function Workspace({ module }: { module: string }) {
               {collapsed ? <PanelLeftOpen size={18} aria-hidden /> : <PanelLeftClose size={18} aria-hidden />}
             </button>
             <span className="top-divider" />
-            <div className="breadcrumb"><span>{group?.label}</span><ChevronRight size={14} aria-hidden /><strong>{active?.title}</strong></div>
+            <div className="breadcrumb"><span>{group?.label}</span><ChevronRight size={14} aria-hidden />{parent && parent.id !== module && <><span>{parent.title}</span><ChevronRight size={14} aria-hidden /></>}<strong>{active?.title}</strong></div>
           </div>
           <div className="topbar-actions">
             <button className="search-launch" onClick={() => setPalette(true)} aria-label="Åbn søgning">
               <Search size={16} aria-hidden /> <span>Søg i arbejdsrummet</span><kbd><Command size={12} aria-hidden /> K</kbd>
             </button>
             <button className="icon-button theme-button" aria-label={dark ? "Skift til lys visning" : "Skift til mørk visning"} onClick={toggleTheme}>{dark ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}</button>
-            <Link className="avatar" href={href("/settings")} title="Personlige indstillinger" aria-label="Personlige indstillinger">MF</Link>
+            <Link className="avatar" href={href("/settings")} title={ownerName} aria-label="Personlige indstillinger">{ownerInitials}</Link>
           </div>
         </header>
         <main id="main" className="main">
@@ -229,10 +237,12 @@ export function Workspace({ module }: { module: string }) {
               {scope.comparison === "last_year" && <button className="filter-chip" aria-label="Fjern sammenligning med sidste år" onClick={() => applyScope({ ...scope, comparison: "" })}>Sidste år<X size={13} aria-hidden /></button>}
               </span>
               {scope.to >= today && <span className="incomplete-day">Omfatter uafsluttede dage</span>}
-              {mode === "demo" && <span className="profile-status" data-testid="demo-indicator"><span />Demonstrationsdata</span>}
-              {localWorkspace && <span className="profile-status local-workspace" data-testid="local-workspace-indicator"><span />Lokalt arbejdsrum</span>}
-              {(mode === "demo" || localWorkspace) && appVersion && <small className="profile-version">Version {appVersion}</small>}
+              <TrustBar trust={trust} version={appVersion} localWorkspace={localWorkspace} href={href} />
             </div>
+            {module === "overview" && health.data && mode !== "demo" && <Onboarding trust={trust} href={href} />}
+            {moduleTabs[module] && <nav className="module-tabs" aria-label={`Visninger under ${parent?.title ?? ""}`}>
+              {moduleTabs[module].map((tab) => <Link key={tab.id} href={href("/" + tab.id)} aria-current={tab.id === module ? "page" : undefined} className={tab.id === module ? "module-tab active" : "module-tab"}>{tab.title}</Link>)}
+            </nav>}
             {component && <ModuleView component={component} key={module} />}
           </>}
           {authBlocked && health.error && <Fault error={health.error} retry={health.reload} />}
@@ -240,7 +250,7 @@ export function Workspace({ module }: { module: string }) {
       </div>
     </div>
     <Drawer open={mobileNav} onOpenChange={setMobileNav} title="Navigation" size="navigation">
-      <Sidebar module={module} href={href} collapsed={false} onSelect={() => setMobileNav(false)} />
+      <Sidebar module={module} href={href} collapsed={false} owner={ownerName} ownerInitials={ownerInitials} onSelect={() => setMobileNav(false)} />
     </Drawer>
     <SearchPalette open={palette} onOpenChange={setPalette} select={(route) => go(href(route))} />
     <Drawer open={filterDialog} onOpenChange={setFilterDialog} title="Periode og filtre" description={dimensionHelp[module]}>
@@ -253,7 +263,7 @@ function ModuleView({ component: Component }: { component: () => ReactNode }) {
   return <Component />;
 }
 
-function Sidebar({ module, href, collapsed, onSelect }: { module: string; href: WorkspaceState["href"]; collapsed: boolean; onSelect?: () => void }) {
+function Sidebar({ module, href, collapsed, owner, ownerInitials, onSelect }: { module: string; href: WorkspaceState["href"]; collapsed: boolean; owner: string; ownerInitials: string; onSelect?: () => void }) {
   return <>
     <Link className="brand" href={href("/overview")} onClick={onSelect} title="Intelligence & Growth">
       <span className="brand-icon"><BrandIcon size={24} strokeWidth={2.25} aria-hidden /></span>
@@ -261,14 +271,14 @@ function Sidebar({ module, href, collapsed, onSelect }: { module: string; href: 
     </Link>
     <nav className="nav-groups">{navigation.map((group) => <div key={group.label} className="nav-group">
       <p>{group.label}</p>
-      {group.items.map(({ id, title: label, icon: Icon }) => <Link key={id} className={`nav-link ${module === id ? "nav-active" : ""}`}
-        aria-current={module === id ? "page" : undefined} title={collapsed ? label : undefined} href={href("/" + id)} onClick={onSelect}>
+      {group.items.map(({ id, title: label, icon: Icon }) => <Link key={id} className={`nav-link ${parentModule(module) === id ? "nav-active" : ""}`}
+        aria-current={module === id ? "page" : parentModule(module) === id ? "true" : undefined} title={collapsed ? label : undefined} href={href("/" + id)} onClick={onSelect}>
         <Icon size={17} strokeWidth={1.8} aria-hidden /><span>{label}</span>
       </Link>)}
     </div>)}</nav>
     <div className="sidebar-footer">
-      <span className="avatar avatar-sidebar" aria-hidden>MF</span>
-      <span><strong>Mit arbejdsrum</strong></span>
+      <span className="avatar avatar-sidebar" aria-hidden>{ownerInitials}</span>
+      <span><strong>{owner}</strong><span>Mit arbejdsrum</span></span>
     </div>
   </>;
 }
