@@ -6,7 +6,9 @@
 #   ${IMAGE}              fx europe-north1-docker.pkg.dev/<projekt>/growth/web:2.0.3
 #   ${SERVICE_ACCOUNT}    runtime-identitet med læseadgang til BigQuery, GA4 og Secret Manager
 #   ${IAP_AUDIENCE}       IAP-målgruppen (se docs/ARCHITECTURE.md)
-#   ${WORKSPACE_DOMAIN}   det Google Workspace-domæne, der må logge ind
+#   ${WORKSPACE_DOMAIN}   det Google Workspace-domæne, der må logge ind (kan være tom, hvis listen nedenfor er sat)
+#   ${IAP_ALLOWED_EMAILS} navngivne konti, kommasepareret, fx ane@akvarium.example,akvariet@gmail.example
+#                         (mindst én af WORKSPACE_DOMAIN og IAP_ALLOWED_EMAILS skal være sat)
 #   ${CLOUD_SQL}          <projekt>:<region>:<instans> for appens tilstandsdatabase
 #   ${APP_BASE_URL}       adressen brugerne åbner, fx https://growth.akvarium.example/
 #
@@ -53,6 +55,7 @@ spec:
             - { name: AUTH_MODE, value: iap }
             - { name: IAP_AUDIENCE, value: "${IAP_AUDIENCE}" }
             - { name: IAP_ALLOWED_DOMAIN, value: "${WORKSPACE_DOMAIN}" }
+            - { name: IAP_ALLOWED_EMAILS, value: "${IAP_ALLOWED_EMAILS}" }
             - { name: HISTORY_SOURCE, value: bigquery }
             - { name: LIVE_SOURCES, value: "ga4,google_ads,meta" }
             - { name: GA4_USE_ADC, value: "true" }

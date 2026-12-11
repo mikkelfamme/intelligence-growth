@@ -1,5 +1,23 @@
 # Release-noter
 
+## 2.0.8 · IAP-login for navngivne konti
+
+### Nyt
+- `IAP_ALLOWED_EMAILS` lukker navngivne Google-konti ind, også konti uden `hd`-claim som private Gmail-konti. Listen er kommasepareret og bliver trimmet, gjort til små bogstaver og valideret som e-mailadresser.
+- En bruger godkendes, hvis e-mailen står præcis på listen, eller hvis `hd` og e-mailens domæne matcher `IAP_ALLOWED_DOMAIN`. Mindst én af de to skal være sat, ellers svarer appen `setup_required`.
+
+### Uændret
+- JWT'en verificeres stadig for signatur, udsteder, målgruppe og udløb. `x-goog-authenticated-user-email` bruges aldrig alene. Andre konti afvises med 403 `owner_forbidden`.
+
+### Kendt begrænsning
+- Forberedte Google Ads-ændringer og deres historik hører til den bruger, der oprettede dem (`iap-<sub>`). To konti ser ikke hinandens ventende Google Ads-ændringer. Alle andre data og indstillinger er fælles.
+
+### Afprøvet
+- Unit-tests for liste alene, domæne alene, begge, ukendt e-mail, store bogstaver og mellemrum, ugyldig liste og manglende `hd`.
+
+### Dokumentation
+- `docs/ARCHITECTURE.md`, `docs/MIGRATION.md` trin 4 og `deploy/cloudrun/service.yaml` beskriver `IAP_ALLOWED_EMAILS`.
+
 ## 2.0.7 · Flytning af lokale data til drift
 
 ### Nyt

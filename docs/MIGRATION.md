@@ -28,8 +28,8 @@ Hvert trin har et kontrolpunkt. Gå først videre, når kontrolpunktet er opfyld
    *Kontrol:* Antallet pr. registreringstype i skyen svarer til den lokale app (Handlinger, Kampagner, Noter).
 3. **Deploy webtjenesten** med `HISTORY_SOURCE=postgres` og uden `LIVE_SOURCES`. Det er den samme opførsel som lokalt.
    *Kontrol:* Forsiden viser de samme tal for i går som den lokale app.
-4. **IAP.** Slå IAP til, og sæt `AUTH_MODE=iap`.
-   *Kontrol:* En konto fra Workspace-domænet kommer ind. En privat Gmail-konto og en direkte kørsel mod tjenestens run.app-adresse bliver afvist.
+4. **IAP.** Slå IAP til, og sæt `AUTH_MODE=iap`. Sæt `IAP_ALLOWED_EMAILS` til de navngivne konti, kommasepareret (fx `ane@akvarium.example,akvariet@gmail.example`), og/eller `IAP_ALLOWED_DOMAIN` til et Workspace-domæne. Konti uden `hd`-claim, fx private Gmail-konti, kan kun komme ind via `IAP_ALLOWED_EMAILS`. Giv de samme konti rollen *IAP-secured Web App User*.
+   *Kontrol:* De to navngivne konti kommer ind. En anden Google-konto bliver afvist. Et direkte kald til run.app-adressen uden IAP bliver afvist.
 5. **Forudberegnet historik.** Opret `agg_daily_kpi` og den planlagte forespørgsel (`deploy/bigquery/agg_daily_kpi.sql`), og skift til `HISTORY_SOURCE=bigquery`.
    *Kontrol:* Tallene for de seneste 14 dage er de samme som i trin 3, inden for afrunding. `history`-trinnet i `Server-Timing` er under 1 sekund ved første kald.
 6. **Live-tal.** Sæt `LIVE_SOURCES=ga4,google_ads,meta`.

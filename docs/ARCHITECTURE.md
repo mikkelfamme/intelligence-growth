@@ -3,7 +3,7 @@
 Målet er en browserapp på Google Cloud Run, som svarer hurtigt. Historikken kommer fra små, forudberegnede tabeller og dagens tal fra kildernes API'er. Status er markeret for hver del: **implementeret**, **testet**, **liveverificeret** eller **afventer adgang**.
 
 ```
-Browser ── IAP (Google-login, ét Workspace-domæne) ── Cloud Run: Next.js web + API
+Browser ── IAP (Google-login, navngivne konti og/eller ét Workspace-domæne) ── Cloud Run: Next.js web + API
                                                         │
                 ┌───────────────────────────────────────┼─────────────────────────────┐
                 │                                       │                             │
@@ -50,10 +50,14 @@ Hver kilde giver to tal: i dag indtil nu og i går til samme klokkeslæt (afslut
 ## Login med IAP
 
 1. Læg Cloud Run-tjenesten bag en HTTPS-load balancer, eller slå IAP til direkte på Cloud Run.
-2. Slå IAP til, og giv rollen *IAP-secured Web App User* til Workspace-domænet eller en gruppe.
-3. Sæt `AUTH_MODE=iap`, `IAP_AUDIENCE` og `IAP_ALLOWED_DOMAIN`.
+2. Slå IAP til, og giv rollen *IAP-secured Web App User* til de konti, en gruppe eller Workspace-domænet, der må logge ind.
+3. Sæt `AUTH_MODE=iap`, `IAP_AUDIENCE` og mindst én af:
+   - `IAP_ALLOWED_EMAILS`: navngivne Google-konti, kommasepareret, fx `ane@akvarium.example,akvariet@gmail.example`. Listen trimmes, gøres til små bogstaver og valideres ved opstart; en ugyldig adresse giver `setup_required`.
+   - `IAP_ALLOWED_DOMAIN`: ét Google Workspace-domæne, fx `akvarium.example`.
 
-Appen verificerer IAP's signerede JWT (`x-goog-iap-jwt-assertion`): signatur, udsteder, målgruppe og udløb. Kontoens `hd`-claim og e-mail skal begge høre til det tilladte domæne. Headere som `x-goog-authenticated-user-email` bliver ikke brugt alene. »Log ud« sender brugeren til IAP's `/_gcp_iap/clear_login_cookie`. Ingress står til `internal-and-cloud-load-balancing`, så tjenesten ikke kan nås uden om IAP.
+   Er ingen af dem sat, svarer appen `setup_required`.
+
+Appen verificerer IAP's signerede JWT (`x-goog-iap-jwt-assertion`): signatur, udsteder, målgruppe og udløb. Derefter godkendes kontoen, hvis e-mailen står præcis på `IAP_ALLOWED_EMAILS`, eller hvis både `hd`-claim og e-mailens domæne matcher `IAP_ALLOWED_DOMAIN`. Private Gmail-konti og domæner uden Workspace har intet `hd`-claim og skal derfor stå på listen. Andre konti afvises med 403 `owner_forbidden`. Headere som `x-goog-authenticated-user-email` bliver ikke brugt alene. »Log ud« sender brugeren til IAP's `/_gcp_iap/clear_login_cookie`. Ingress står til `internal-and-cloud-load-balancing`, så tjenesten ikke kan nås uden om IAP.
 
 ## Svartider
 
