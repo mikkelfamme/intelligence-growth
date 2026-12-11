@@ -1,5 +1,18 @@
 # Release-noter
 
+## 2.0.7 · Flytning af lokale data til drift
+
+### Nyt
+- `scripts/restore.ts <fil> --convert-from=development` gendanner en backup fra det lokale Windows-arbejdsrum i en production-database. Databasens identitet og `data_mode` i alle tabeller rettes i én transaktion, og svaret viser antal flyttede rækker pr. tabel. Uden valget afvises flytningen med en forklaring.
+- Kun `development` → `production` er tilladt. Demo- og testdata kan ikke blive til livedata.
+
+### Rettet
+- `pg_dump` og `pg_restore` brugte værtsnavnet fra `DATABASE_URL` og overså `?host=/cloudsql/...`. De bruger nu socketmappen, når den er angivet.
+
+### Afprøvet
+- Integrationstest med rigtige databaser: development → production lykkes kun med valget, og development → test afvises.
+- Manuelt: en backup fra PostgreSQL 18 blev gendannet i PostgreSQL 17 med `pg_restore` 18 og flyttet til production.
+
 ## 2.0.6 · Klar til første deploy
 
 ### Rettet

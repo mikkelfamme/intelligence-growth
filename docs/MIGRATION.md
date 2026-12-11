@@ -20,8 +20,12 @@ Hvert trin har et kontrolpunkt. Gå først videre, når kontrolpunktet er opfyld
 1. **Cloud SQL og hemmeligheder.** Opret en PostgreSQL-instans i EU og nøglerne i Secret Manager (navnene står i `deploy/cloudrun/service.yaml`). Kør `pnpm db:migrate` mod den nye database.
    *Kontrol:* `GET /api/health` svarer `ok` fra en testrevision.
    Byg med `docker build --target web` (Dockerfilens sidste mål er workeren). Migrationen kan køre som Cloud Run-job med samme image: `node node_modules/tsx/dist/cli.mjs scripts/migrate.ts`. Både build, migration og opstart med `PORT=8080` er afprøvet lokalt mod en tom PostgreSQL.
-2. **Flyt data.** Tag en krypteret backup fra den lokale app (Indstillinger → Sikkerhedskopi), og gendan den i Cloud SQL med `scripts/restore.ts`.
-   *Kontrol:* Antal handlinger, kampagner og noter er det samme lokalt og i skyen.
+2. **Flyt data.** Den lokale Windows-app kører som `development`, og skyen kører som `production`. Gendannelsen skal derfor have valget `--convert-from=development`. Det retter databasens identitet og `data_mode` i alle tabeller i én transaktion. Demo- og testbackups kan aldrig flyttes til `production`.
+   - Tag en krypteret backup lokalt (Indstillinger → Sikkerhedskopi → Start krypteret backup). Filen lægges i `%LOCALAPPDATA%\IntelligenceGrowth\Data\Workspace\store\backups`, og nøglen `backupKey` står i `database-settings.json` i mappen `store`.
+   - Gendan i en ny, tom database på Cloud SQL-instansen gennem Cloud SQL Auth Proxy. Kør `scripts/restore.ts` i worker-imaget (`docker build --target worker`), fordi det har både Node og `pg_restore` 18.
+   - Flyt også `identityKey` til Secret Manager som `IDENTITY_HMAC_KEY`, hvis der er importeret billet- eller ordredata. Ellers matcher pseudonymiserede kunder ikke længere.
+   - Afprøvet lokalt: en PostgreSQL 18-backup fra `development` blev gendannet i PostgreSQL 17 som `production`.
+   *Kontrol:* Antallet pr. registreringstype i skyen svarer til den lokale app (Handlinger, Kampagner, Noter).
 3. **Deploy webtjenesten** med `HISTORY_SOURCE=postgres` og uden `LIVE_SOURCES`. Det er den samme opførsel som lokalt.
    *Kontrol:* Forsiden viser de samme tal for i går som den lokale app.
 4. **IAP.** Slå IAP til, og sæt `AUTH_MODE=iap`.

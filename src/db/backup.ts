@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { Pool } from 'pg'
+import { Pool, type PoolClient } from 'pg'
 import { z } from 'zod'
 import { connection } from './client'
 import { databaseUrl, readMode } from './config'
@@ -50,7 +50,7 @@ function toolEnv() {
   const url = new URL(databaseUrl())
   const container = process.env.PGTOOLS_CONTAINER
   return {
-    ...process.env, PGHOST: container ? (process.env.PGTOOLS_HOST ?? '127.0.0.1') : url.hostname,
+    ...process.env, PGHOST: container ? (process.env.PGTOOLS_HOST ?? '127.0.0.1') : (url.searchParams.get('host') ?? url.hostname),
     PGPORT: container ? (process.env.PGTOOLS_PORT ?? '5432') : (url.port || '5432'),
     PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password),
     PGDATABASE: decodeURIComponent(url.pathname.slice(1)), PGCONNECT_TIMEOUT: '10',
@@ -244,7 +244,37 @@ async function unpack(file: string, temporary: string, key: Buffer) {
   return manifest
 }
 
-export async function restoreDatabase(file: string) {
+/**
+ * Gendannelse fra et andet dataområde er kun tilladt fra den lokale arbejdsrumsdatabase (development)
+ * til drift (production), og kun når det vælges udtrykkeligt. Demo- og testdata kan aldrig blive til livedata.
+ */
+export const allowedConversions: ReadonlyArray<readonly [string, string]> = [['development', 'production']]
+
+async function convertDataMode(client: PoolClient, from: string, to: string) {
+  await client.query('begin')
+  try {
+    const identity = await client.query<{ mode: string }>('select mode from public.growth_database_identity where singleton for update')
+    if (identity.rows[0]?.mode !== from) throw new AppError('database_mode_mismatch', 'Den gendannede database har ikke det forventede dataområde.', 422)
+    await client.query('update public.growth_database_identity set mode = $1 where singleton', [to])
+    const tables = await client.query<{ table_name: string }>(`select table_name from information_schema.columns
+      where table_schema = 'public' and column_name = 'data_mode' and table_name <> 'growth_database_identity' order by table_name`)
+    const converted: Record<string, number> = {}
+    for (const { table_name: table } of tables.rows) {
+      if (!/^growth_[a-z_]+$/.test(table)) throw new AppError('restore_conversion_failed', 'Uventet tabel i den gendannede database.', 422)
+      const updated = await client.query(`update public."${table}" set data_mode = $1 where data_mode = $2`, [to, from])
+      const left = await client.query<{ count: string }>(`select count(*) from public."${table}" where data_mode <> $1`, [to])
+      if (left.rows[0]?.count !== '0') throw new AppError('restore_conversion_failed', `Tabellen ${table} har rækker fra et andet dataområde.`, 422)
+      converted[table] = updated.rowCount ?? 0
+    }
+    await client.query('commit')
+    return converted
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined)
+    throw error
+  }
+}
+
+export async function restoreDatabase(file: string, options: { convertFrom?: string } = {}) {
   const key = encryptionKey()
   const mode = readMode()
   const temporary = await mkdtemp(join(tempRoot(), 'growth-restore-'))
@@ -253,7 +283,17 @@ export async function restoreDatabase(file: string) {
   let pendingArtifacts: string | undefined
   try {
     const manifest = await unpack(resolve(file), temporary, key)
-    if (manifest.data_mode !== mode) throw new AppError('database_mode_mismatch', 'Backup og målmiljø skal have samme APP_MODE.', 422)
+    const converting = manifest.data_mode !== mode
+    if (converting) {
+      const allowed = options.convertFrom === manifest.data_mode && allowedConversions.some(([from, to]) => from === manifest.data_mode && to === mode)
+      if (!allowed) {
+        throw new AppError('database_mode_mismatch', manifest.data_mode === 'development' && mode === 'production'
+          ? 'Backuppen er fra det lokale arbejdsrum. Kør gendannelsen med --convert-from=development for at flytte den til drift.'
+          : 'Backup og målmiljø skal have samme APP_MODE.', 422)
+      }
+    } else if (options.convertFrom) {
+      throw new AppError('database_mode_mismatch', 'Backuppen har allerede målmiljøets APP_MODE. Fjern --convert-from.', 422)
+    }
     const client = await pool.connect()
     try {
       const guard = await client.query<{ locked: boolean }>("select pg_try_advisory_lock(hashtextextended('growth-backup-restore', 0)) as locked")
@@ -279,13 +319,14 @@ export async function restoreDatabase(file: string) {
         }
       }
       await pgTool('pg_restore', ['--format=custom', '--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction', '--dbname', toolEnv().PGDATABASE], join(temporary, 'database.dump'))
+      const converted = converting ? await convertDataMode(client, manifest.data_mode, mode) : undefined
       const identity = await client.query<{ mode: string }>('select mode from public.growth_database_identity where singleton')
       if (identity.rows[0]?.mode !== mode) throw new AppError('database_mode_mismatch', 'Gendannet database matcher ikke APP_MODE.', 422)
       if (pendingArtifacts && destinationPath) {
         await rename(pendingArtifacts, destinationPath)
         pendingArtifacts = undefined
       }
-      return { restored: true, dataMode: mode, createdAt: manifest.created_at, fileCount: manifest.files.length }
+      return { restored: true, dataMode: mode, createdAt: manifest.created_at, fileCount: manifest.files.length, ...(converted ? { convertedFrom: manifest.data_mode, convertedRows: converted } : {}) }
     } finally { client.release() }
   } finally {
     await pool.end()
