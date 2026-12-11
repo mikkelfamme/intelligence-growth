@@ -6,7 +6,7 @@ import { connection } from '../db/client'
 import { loopback, readMode, type DataMode } from '../db/config'
 import { AppError } from '../db/errors'
 import { owners, sessions } from '../db/schema'
-import { iapEnabled, iapUser } from './iap'
+import { iapEnabled, iapSettings, iapUser } from './iap'
 
 const TTL_SECONDS = 8 * 60 * 60
 const STATE_SECONDS = 10 * 60
@@ -78,6 +78,7 @@ export function authenticationConfigured(): boolean {
     const mode = readMode()
     if (desktopSettings(mode)) return true
     if (mode === 'demo' || mode === 'test') return loopback(configuredBase().hostname)
+    if (iapEnabled()) { iapSettings(); configuredBase(); return true }
     authSettings()
     return true
   } catch {

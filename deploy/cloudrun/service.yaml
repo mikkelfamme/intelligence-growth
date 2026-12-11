@@ -8,6 +8,10 @@
 #   ${IAP_AUDIENCE}       IAP-målgruppen (se docs/ARCHITECTURE.md)
 #   ${WORKSPACE_DOMAIN}   det Google Workspace-domæne, der må logge ind
 #   ${CLOUD_SQL}          <projekt>:<region>:<instans> for appens tilstandsdatabase
+#   ${APP_BASE_URL}       adressen brugerne åbner, fx https://growth.akvarium.example/
+#
+# Byg imaget med `docker build --target web`. Dockerfilens sidste mål er workeren.
+# DATABASE_URL med Cloud SQL-socket: postgresql://<bruger>:<kode>@localhost/<db>?host=/cloudsql/<projekt>:<region>:<instans>
 #
 # Nøgler hentes fra Secret Manager med secretKeyRef. Miljøvariabler med WORKSPACE_* sættes
 # som almindelige værdier eller ligeledes fra Secret Manager.
@@ -45,6 +49,7 @@ spec:
             failureThreshold: 20
           env:
             - { name: APP_MODE, value: production }
+            - { name: APP_BASE_URL, value: "${APP_BASE_URL}" }   # tjenestens egen adresse med / til sidst
             - { name: AUTH_MODE, value: iap }
             - { name: IAP_AUDIENCE, value: "${IAP_AUDIENCE}" }
             - { name: IAP_ALLOWED_DOMAIN, value: "${WORKSPACE_DOMAIN}" }

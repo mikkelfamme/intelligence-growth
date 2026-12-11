@@ -1,5 +1,16 @@
 # Release-noter
 
+## 2.0.6 · Klar til første deploy
+
+### Rettet
+- Med `AUTH_MODE=iap` meldte systemstatus, at login ikke var sat op. Status tæller nu IAP som opsat login.
+
+### Afprøvet
+- Web-imaget (`docker build --target web`) er bygget, migreret mod en tom PostgreSQL og startet med `PORT=8080` som på Cloud Run. `/api/health` svarede `ok`, og en forespørgsel uden IAP-login blev afvist med 401.
+
+### Dokumentation
+- `deploy/cloudrun/service.yaml` har `APP_BASE_URL` og noter om byggemål og Cloud SQL-adresse. `docs/MIGRATION.md` beskriver migration som Cloud Run-job.
+
 ## 2.0.5 · Etape 6: plan for udfasning af Windows-opstarten
 
 ### Nyt

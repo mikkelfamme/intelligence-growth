@@ -19,6 +19,7 @@ Hvert trin har et kontrolpunkt. Gå først videre, når kontrolpunktet er opfyld
 
 1. **Cloud SQL og hemmeligheder.** Opret en PostgreSQL-instans i EU og nøglerne i Secret Manager (navnene står i `deploy/cloudrun/service.yaml`). Kør `pnpm db:migrate` mod den nye database.
    *Kontrol:* `GET /api/health` svarer `ok` fra en testrevision.
+   Byg med `docker build --target web` (Dockerfilens sidste mål er workeren). Migrationen kan køre som Cloud Run-job med samme image: `node node_modules/tsx/dist/cli.mjs scripts/migrate.ts`. Både build, migration og opstart med `PORT=8080` er afprøvet lokalt mod en tom PostgreSQL.
 2. **Flyt data.** Tag en krypteret backup fra den lokale app (Indstillinger → Sikkerhedskopi), og gendan den i Cloud SQL med `scripts/restore.ts`.
    *Kontrol:* Antal handlinger, kampagner og noter er det samme lokalt og i skyen.
 3. **Deploy webtjenesten** med `HISTORY_SOURCE=postgres` og uden `LIVE_SOURCES`. Det er den samme opførsel som lokalt.
