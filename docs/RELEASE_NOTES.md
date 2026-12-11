@@ -1,5 +1,36 @@
 # Release-noter
 
+## 2.0.9 · Ingen organisationsdata i repoet
+
+### Nyt
+- **Google Ads-konti er konfigurerbare.** `WORKSPACE_GOOGLE_ADS_ACCOUNTS="id:navn:rolle,…"` erstatter de faste B2C-, B2B- og Grants-konti med et valgfrit antal konti. Rollen `primary` bærer konverteringshandlingerne, `grants` holdes adskilt fra kontant forbrug, kan ikke få kontante budgetændringer og indgår ikke i dagens live-tal. Brugerfladen henter listen fra `/api/v1/system`.
+- **Visningsnavn pr. bruger.** Under IAP kommer navnet fra `WORKSPACE_USERS="e-mail:navn,…"`, ellers fra e-mailadressens lokale del. Uden IAP bruges `WORKSPACE_OWNER_NAME`.
+- **Kontrol af følsomme oplysninger.** `pnpm check:private` fejler ved termer fra en lokal, ikke-committet `.denylist` og ved noget, der ligner rigtige e-mails, konto-id'er, projektnumre, Cloud Run-adresser og domæner. Kører som pre-commit (`pnpm hooks:install`) og i GitHub (`.github/workflows/privacy.yml` med hemmeligheden `PRIVATE_DENYLIST`).
+
+### Ændret
+- Det interne id for den lokale app, demo og test hedder nu `<tilstand>-owner`.
+- Nye ejer-rækker får visningsnavnet `Ejer` (migration `0004_neutral_owner.sql`).
+- `.env.example` indeholder kun tomme eller opdigtede værdier.
+
+### Påvirker eksisterende data
+- `growth_owner.display_name`: kun standardværdien ændres. Eksisterende rækker beholder deres navn. Navnet vises ikke i appen; det indgår kun i dataeksporten. Under IAP oprettes ingen ejer-rækker.
+- Forberedte Google Ads-ændringer (`external_change`) med et gammelt person-id fra den lokale app, demo eller test flyttes til `<tilstand>-owner`. Det giver en ny version med aktøren `migration:neutral-owner`, så ændringerne stadig kan ses og godkendes. IAP-brugere (`iap-<sub>`) og OIDC-ejere berøres ikke.
+- Revisionsspor (`actor` i versionshistorikken, `approval.actorId`, `updatedBy`) ændres ikke. Gamle rækker kan derfor stadig vise det tidligere id som den, der handlede.
+- `0001_initial.sql` har fået en neutral standardværdi. Migreringen godtager stadig den tidligere kontrolsum (LF og CRLF), så eksisterende databaser opgraderes uden fejl.
+
+### Bagudkompatibelt
+- `WORKSPACE_GOOGLE_ADS_B2C_ID`, `…_B2B_ID` og `…_GRANTS_ID` virker stadig, når `WORKSPACE_GOOGLE_ADS_ACCOUNTS` ikke er sat. De giver kontiene B2C (primary), B2B og Grants med de samme nøgler som før, så tilpasninger under Indstillinger og kampagneskabeloner bevares.
+- Dagens live-tal bruger stadig `GOOGLE_ADS_ACCOUNT_IDS`, hvis den er sat.
+
+### Afprøvet
+- Unit-tests for kontolisten (format, roller, fejl, bagudkompatibilitet, live-udvælgelse), visningsnavne og privatlivskontrollen.
+- Integrationstest af migration 0004 mod PostgreSQL.
+- Manuelt: en database migreret med 2.0.8 blev opgraderet med 2.0.9 i PostgreSQL 17. Den gamle kontrolsum blev godtaget, og en gammel Google Ads-ændring blev flyttet til `test-owner`.
+
+### Dokumentation
+- `docs/OPERATIONS.md`: hvordan værdierne sættes i Cloud Run (konsol, gcloud med kommaer, Secret Manager) og hvordan kontrollen bruges.
+- `docs/ARCHITECTURE.md`, `deploy/cloudrun/service.yaml` og `.env.example` er opdateret.
+
 ## 2.0.8 · IAP-login for navngivne konti
 
 ### Nyt

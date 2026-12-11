@@ -1,6 +1,6 @@
 import { array, object, string, type Entry } from "../api";
 import type { Choice } from "../records";
-import { campaignChannel, knownAccounts } from "../../domain/campaigns";
+import { campaignChannel, demoAccounts, type KnownAccount } from "../../domain/campaigns";
 import type { CampaignIdea } from "../../domain/campaign-ideas";
 
 export const campaignChannels = [
@@ -87,10 +87,23 @@ export function channelValue(value: unknown, source?: unknown) {
   return campaignChannel({ channel: value, source });
 }
 
+// Google Ads-kontiene kommer fra serveren (/system → googleAdsAccounts, styret af WORKSPACE_GOOGLE_ADS_ACCOUNTS).
+// Arbejdsrummet sætter listen, når status er hentet; indtil da bruges de opdigtede demokonti.
+let configuredAccounts: readonly KnownAccount[] = demoAccounts;
+export function configureCampaignAccounts(value: unknown) {
+  const parsed = array<Record<string, unknown>>(value).flatMap((item) => {
+    const role = string(item.role);
+    return typeof item.accountKey === "string" && typeof item.accountId === "string" && typeof item.name === "string"
+      && (role === "primary" || role === "standard" || role === "grants")
+      ? [{ accountKey: item.accountKey, accountId: item.accountId, name: item.name, role } as KnownAccount] : [];
+  });
+  if (parsed.length) configuredAccounts = parsed;
+}
+
 export function campaignAccounts(settings: Entry[]) {
-  return knownAccounts.map(({ accountKey: key, accountId, name }) => {
+  return configuredAccounts.map(({ accountKey: key, accountId, name, role }) => {
     const entry = settings.find(({ data, archivedAt }) => !archivedAt && data.kind === "campaign_account" && data.accountKey === key);
-    return { key, entry, label: string(entry?.data.name, name), value: string(entry?.data.accountId, accountId) };
+    return { key, entry, role, label: string(entry?.data.name, name), value: string(entry?.data.accountId, accountId) };
   });
 }
 

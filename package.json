@@ -1,6 +1,6 @@
 {
   "name": "intelligence-growth",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
@@ -19,6 +19,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "check:private": "tsx scripts/check-private.ts",
+    "hooks:install": "git config core.hooksPath .githooks",
     "test:unit": "vitest run tests/unit tests/security",
     "test:integration": "bash scripts/local.sh integration",
     "test:e2e": "bash scripts/local.sh e2e",

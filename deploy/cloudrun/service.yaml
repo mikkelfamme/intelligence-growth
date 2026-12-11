@@ -9,6 +9,8 @@
 #   ${WORKSPACE_DOMAIN}   det Google Workspace-domæne, der må logge ind (kan være tom, hvis listen nedenfor er sat)
 #   ${IAP_ALLOWED_EMAILS} navngivne konti, kommasepareret, fx ane@akvarium.example,akvariet@gmail.example
 #                         (mindst én af WORKSPACE_DOMAIN og IAP_ALLOWED_EMAILS skal være sat)
+#   ${WORKSPACE_USERS}    visningsnavne: e-mail:navn, kommasepareret (kan være tom; så vises e-mailens lokale del)
+#   ${WORKSPACE_GOOGLE_ADS_ACCOUNTS} Google Ads-konti: id:navn:rolle, kommasepareret, fx 111-111-1111:Billetter:primary
 #   ${CLOUD_SQL}          <projekt>:<region>:<instans> for appens tilstandsdatabase
 #   ${APP_BASE_URL}       adressen brugerne åbner, fx https://growth.akvarium.example/
 #
@@ -56,6 +58,8 @@ spec:
             - { name: IAP_AUDIENCE, value: "${IAP_AUDIENCE}" }
             - { name: IAP_ALLOWED_DOMAIN, value: "${WORKSPACE_DOMAIN}" }
             - { name: IAP_ALLOWED_EMAILS, value: "${IAP_ALLOWED_EMAILS}" }
+            - { name: WORKSPACE_USERS, value: "${WORKSPACE_USERS}" }
+            - { name: WORKSPACE_GOOGLE_ADS_ACCOUNTS, value: "${WORKSPACE_GOOGLE_ADS_ACCOUNTS}" }
             - { name: HISTORY_SOURCE, value: bigquery }
             - { name: LIVE_SOURCES, value: "ga4,google_ads,meta" }
             - { name: GA4_USE_ADC, value: "true" }
@@ -74,8 +78,9 @@ spec:
               valueFrom: { secretKeyRef: { name: growth-google-ads-refresh-token, key: latest } }
             - name: META_ACCESS_TOKEN
               valueFrom: { secretKeyRef: { name: growth-meta-access-token, key: latest } }
-            # WORKSPACE_* (konto-id'er, projekt, domæne) tilføjes her eller med
-            # `gcloud run services update --update-env-vars` fra en lokal fil, der ikke committes.
+            # Øvrige WORKSPACE_* (projekt, Meta, GA4, domæner) tilføjes her eller med
+            # `gcloud run services update --update-env-vars` (se OPERATIONS.md om kommaer i værdier).
+            # Se docs/OPERATIONS.md › Organisationens værdier i Cloud Run.
   traffic:
     - percent: 100
       latestRevision: true

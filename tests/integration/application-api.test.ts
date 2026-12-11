@@ -79,7 +79,7 @@ test('G03/G04 access checks run before private API reads or downloads, and downl
     expect((await body(tampered)).error?.code).toBe('export_unavailable')
 
     const prod = 'https://product.example.test'
-    const forged = { base: prod, headers: { 'X-Owner-Id': 'test-mikkel', 'X-App-Mode': 'demo' } }
+    const forged = { base: prod, headers: { 'X-Owner-Id': 'test-owner', 'X-App-Mode': 'demo' } }
     vi.stubEnv('APP_MODE', 'production')
     vi.stubEnv('APP_BASE_URL', prod)
     vi.stubEnv('AUTH_ISSUER', '')

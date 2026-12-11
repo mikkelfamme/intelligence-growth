@@ -15,6 +15,7 @@ import type { DataTrust } from "../domain/data-trust";
 import { Overview } from "./features/overview";
 import { Actions, Budgets } from "./features/marketing";
 import { Campaigns } from "./features/campaigns";
+import { configureCampaignAccounts } from "./features/campaign-data";
 import { Funnel } from "./features/campaign-funnel";
 import { PurchaseJourneys } from "./features/purchase-journeys";
 import { Audiences, Journeys } from "./features/research";
@@ -172,6 +173,7 @@ export function Workspace({ module }: { module: string }) {
   const active = modules.find((value) => value.id === module);
   const group = navigation.find((value) => value.items.some((item) => item.id === parentModule(module)));
   const parent = modules.find((value) => value.id === parentModule(module));
+  configureCampaignAccounts(health.data?.googleAdsAccounts);
   const context = { module, scope, href, filters, mode, workspaceLive: health.data?.workspaceLive === true, asOf, refreshStatus: health.reload, dirty: setDirty, trust };
   const component = {
     overview: Overview, actions: Actions, budget: Budgets, campaigns: Campaigns, audiences: Audiences, funnel: Funnel, seo: SeoCalendar,

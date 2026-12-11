@@ -13,7 +13,8 @@ const STATE_SECONDS = 10 * 60
 const tokenPattern = /^[a-zA-Z0-9_-]{43}$/
 const stateShape = z.object({ verifier: z.string(), nonce: z.string(), state: z.string(), next: z.string(), expires: z.number().int() })
 
-export interface Owner { id: string; mode: DataMode }
+/** email er kun sat under IAP, hvor den er verificeret via IAP's signerede JWT. */
+export interface Owner { id: string; mode: DataMode; email?: string }
 type DesktopProfile = 'workspace' | 'demo'
 interface DesktopSettings { profile: DesktopProfile; base: URL; token: string }
 interface Settings {
@@ -217,12 +218,12 @@ export async function owner(request: Request): Promise<Owner> {
     if (desktop) requireDesktopRequest(request, desktop)
     else requireLoopbackRequest(request)
     await connection()
-    return { id: `${mode}-mikkel`, mode }
+    return { id: `${mode}-owner`, mode }
   }
   if (iapEnabled()) {
     // Cloud Run bag IAP: Google har logget brugeren ind; appen verificerer IAP's signerede JWT.
     const user = await iapUser(request)
-    return { id: user.id, mode }
+    return { id: user.id, mode, email: user.email }
   }
   const settings = authSettings()
   const token = cookie(request, cookieName(settings.base, 'session'))

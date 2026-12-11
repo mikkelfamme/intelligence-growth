@@ -42,7 +42,7 @@ Den planlagte forespørgsel genberegner de seneste 40 dage. Kør den efter kilde
 | Kilde | Kræver | Henter |
 |---|---|---|
 | GA4 | `GA4_PROPERTY_ID` (eller `WORKSPACE_GA4_PROPERTY_ID`) og runtime-identitet med læseadgang | `purchaseRevenue`, `transactions` pr. dato og time for i går og i dag |
-| Google Ads | `GOOGLE_ADS_DEVELOPER_TOKEN`, OAuth-nøgler, `GOOGLE_ADS_ACCOUNT_IDS` (ellers B2C og B2B) | `cost_micros`, `clicks`, `impressions` pr. dato og time. `WORKSPACE_GOOGLE_ADS_GRANTS_ID` og `LIVE_EXCLUDED_GOOGLE_ADS_ACCOUNTS` udelades |
+| Google Ads | `GOOGLE_ADS_DEVELOPER_TOKEN`, OAuth-nøgler, `GOOGLE_ADS_ACCOUNT_IDS` (ellers kontiene i `WORKSPACE_GOOGLE_ADS_ACCOUNTS`) | `cost_micros`, `clicks`, `impressions` pr. dato og time. Konti med rollen `grants` og `LIVE_EXCLUDED_GOOGLE_ADS_ACCOUNTS` udelades |
 | Meta | `META_ACCOUNT_ID`, `META_ACCESS_TOKEN` | `spend`, `clicks`, `impressions` pr. dag og time i annoncekontoens tidszone |
 
 Hver kilde giver to tal: i dag indtil nu og i går til samme klokkeslæt (afsluttede timer). Forsiden sammenligner derfor ikke en halv dag med en hel. Svar caches i 3 minutter. Fejler én kilde, vises de andre, og status bliver »delvis«. Tal fra en kilde, der fejler, vises aldrig som 0.
@@ -58,6 +58,22 @@ Hver kilde giver to tal: i dag indtil nu og i går til samme klokkeslæt (afslut
    Er ingen af dem sat, svarer appen `setup_required`.
 
 Appen verificerer IAP's signerede JWT (`x-goog-iap-jwt-assertion`): signatur, udsteder, målgruppe og udløb. Derefter godkendes kontoen, hvis e-mailen står præcis på `IAP_ALLOWED_EMAILS`, eller hvis både `hd`-claim og e-mailens domæne matcher `IAP_ALLOWED_DOMAIN`. Private Gmail-konti og domæner uden Workspace har intet `hd`-claim og skal derfor stå på listen. Andre konti afvises med 403 `owner_forbidden`. Headere som `x-goog-authenticated-user-email` bliver ikke brugt alene. »Log ud« sender brugeren til IAP's `/_gcp_iap/clear_login_cookie`. Ingress står til `internal-and-cloud-load-balancing`, så tjenesten ikke kan nås uden om IAP.
+
+### Visningsnavn
+
+Under IAP kommer navnet i menuen fra `WORKSPACE_USERS` (`e-mail:navn,…`). Står brugeren ikke på listen, vises e-mailadressens lokale del. E-mailen er den, IAP's verificerede JWT indeholder. Uden IAP (lokal app, demo og test) bruges `WORKSPACE_OWNER_NAME`. Appen har intet hardkodet navn.
+
+Alle brugere deler data og indstillinger. Undtagelsen er forberedte Google Ads-ændringer, som kun kan godkendes af den bruger, der forberedte dem (`iap-<sub>`). Den lokale app, demo og test bruger det neutrale id `<tilstand>-owner`.
+
+## Organisationens værdier
+
+Koden indeholder kun opdigtede værdier for den fiktive virksomhed »Akvariet«. Alt organisationsspecifikt læses fra miljøvariabler (`src/config/workspace.ts`, `src/config/google-ads-accounts.ts`, `src/config/users.ts`) eller fra Secret Manager:
+
+- **Google Ads-konti:** `WORKSPACE_GOOGLE_ADS_ACCOUNTS="id:navn:rolle,…"` med et valgfrit antal konti. Rollen `primary` bærer konverteringshandlingerne, `grants` holdes adskilt fra kontant forbrug og live-tal, `standard` er resten. Uden listen bruges de ældre `WORKSPACE_GOOGLE_ADS_B2C_ID`, `…_B2B_ID` og `…_GRANTS_ID`; uden nogen af dem tre opdigtede demokonti. Brugerfladen får listen fra `/api/v1/system` (`googleAdsAccounts`).
+- **Brugere:** `IAP_ALLOWED_EMAILS` og `WORKSPACE_USERS`.
+- **Kontrol:** `pnpm check:private` (pre-commit og GitHub-workflow) fejler ved termer fra en lokal `.denylist` eller ved noget, der ligner rigtige e-mails, konto-id'er og domæner.
+
+Sådan sættes værdierne i Cloud Run: se [OPERATIONS.md › Organisationens værdier i Cloud Run](OPERATIONS.md#organisationens-værdier-i-cloud-run).
 
 ## Svartider
 

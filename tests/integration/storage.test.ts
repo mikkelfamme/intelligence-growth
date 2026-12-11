@@ -22,8 +22,8 @@ describe('isolated PostgreSQL storage', () => {
     const different = await create('storage_test_action', { title: 'Andet input' }, { key }).catch(error => error)
     expect(different).toMatchObject({ code: 'idempotency_conflict', status: 409 })
     const edits = await Promise.allSettled([
-      patch('storage_test_action', original.id, 1, { status: 'done' }, { actor: 'mikkel' }),
-      patch('storage_test_action', original.id, 1, { status: 'closed' }, { actor: 'mikkel' }),
+      patch('storage_test_action', original.id, 1, { status: 'done' }, { actor: 'owner' }),
+      patch('storage_test_action', original.id, 1, { status: 'closed' }, { actor: 'owner' }),
     ])
     expect(edits.filter(result => result.status === 'fulfilled')).toHaveLength(1)
     expect(edits.find(result => result.status === 'rejected')).toMatchObject({ reason: { code: 'version_conflict', status: 409 } })

@@ -23,7 +23,8 @@ import { scopeFacts, recordName } from "./marketing";
 import { recentJobs } from "./queue";
 import { listObservedExtracts } from "./observed-import";
 import { workspaceLiveEnabled } from "./workspace-live";
-import { workspaceConfig } from "../config/workspace";
+import { workspaceCampaignAccounts, workspaceConfig, workspaceConfigError } from "../config/workspace";
+import { displayName } from "../config/users";
 import { initials } from "../domain/data-trust";
 
 const routeNames:Record<string,string>={action:"actions",budget:"budget",audience:"audiences",campaign:"campaigns",seo_check:"seo",keyword:"keywords",report:"reports",connection:"connections",setting:"settings"};
@@ -220,7 +221,8 @@ export async function queryAssistant(input:Fields,mode:string,key?:string) {
   });
 }
 
-export async function systemOverview() {
+export async function systemOverview(email?:string) {
+  if(workspaceConfigError) throw new AppError("setup_required",workspaceConfigError,503);
   const mode=readMode();
   const profile=desktopProfile();
   const {db}=await connection();
@@ -238,8 +240,10 @@ export async function systemOverview() {
   const businessDates=latest.filter(({source})=>source!=="search_console");
   const hasLiveMeasurements=connections.some(row=>row.data.workspaceLive===true&&row.data.provider!=="klaviyo"&&row.data.source==="provider"&&row.data.lastSuccess);
   const recordedThrough=hasLiveMeasurements?undefined:(businessDates.length?businessDates:latest).map(({to})=>to).sort()[0];
+  const viewer=displayName(email);
   return {mode,dataMode:mode,appVersion:manifest.version,desktopProfile:profile,
-    owner:{name:workspaceConfig.ownerName,initials:initials(workspaceConfig.ownerName)},organization:workspaceConfig.organizationName,
+    owner:{name:viewer,initials:initials(viewer)},organization:workspaceConfig.organizationName,
+    googleAdsAccounts:workspaceCampaignAccounts,
     workspaceLive:profile==="workspace"&&workspaceLiveEnabled(mode),
     demoInstance:mode==="demo"||profile==="workspace"?process.env.APP_DEMO_INSTANCE:undefined,
     asOf:appAsOf(mode),recordedThrough,authenticationConfigured:authenticationConfigured(),web:"working",

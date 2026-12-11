@@ -14,3 +14,5 @@ playwright-report
 analytics/.venv
 analytics/.pytest_cache
 **/__pycache__
+# Lokal denylist til pnpm check:private. Må aldrig committes.
+.denylist

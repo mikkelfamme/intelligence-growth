@@ -30,7 +30,7 @@ describe("IAP-login", () => {
   });
 
   it("afviser konti uden for Workspace-domænet", async () => {
-    await expect(iapUser(request(), env, verifier({ ...valid, email: "ane@gmail.com", hd: undefined }))).rejects.toMatchObject({ status: 403 });
+    await expect(iapUser(request(), env, verifier({ ...valid, email: "ane@gmail.example", hd: undefined }))).rejects.toMatchObject({ status: 403 });
     await expect(iapUser(request(), env, verifier({ ...valid, email: "ane@andet.example", hd: "akvarium.example" }))).rejects.toMatchObject({ status: 403 });
     await expect(iapUser(request(), env, verifier({ ...valid, iss: "https://evil.example" }))).rejects.toMatchObject({ status: 401 });
   });
@@ -77,7 +77,7 @@ describe("IAP-login", () => {
 
     it("afviser en ukendt e-mail med 403 owner_forbidden", async () => {
       await expect(iapUser(request(), both, verifier({ ...gmail, email: "fremmed@gmail.example" }))).rejects.toMatchObject({ code: "owner_forbidden", status: 403 });
-      await expect(iapUser(request(), listOnly, verifier({ ...gmail, email: "akvariet@gmail.example.evil" }))).rejects.toMatchObject({ status: 403 });
+      await expect(iapUser(request(), listOnly, verifier({ ...gmail, email: "akvariet@gmail.example.invalid" }))).rejects.toMatchObject({ status: 403 });
     });
 
     it("matcher e-mailen fra JWT uanset store bogstaver og mellemrum", async () => {

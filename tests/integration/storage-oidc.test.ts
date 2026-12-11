@@ -13,7 +13,7 @@ import { finishLogin, logout, owner, startLogin } from '../../src/server/auth'
 
 const run = promisify(execFile)
 const app = 'https://growth.example.test'
-const syntheticOwner = 'subject-fixture-mikkel'
+const syntheticOwner = 'subject-fixture-owner'
 const fixtureClient = 'client-fixture'
 const fixtureSecret = 'oidc-local-fixture-secret'
 

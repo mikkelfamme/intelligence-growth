@@ -212,7 +212,7 @@ async function generalRecord(prefix:string,path:string[],method:string,params:Fi
   throw new AppError("not_found","Operationen findes ikke.",404);
 }
 
-async function dispatch(path:string[],method:string,params:Fields,body:Fields,mode:string,actor:string,key?:string):Promise<RouteResult> {
+async function dispatch(path:string[],method:string,params:Fields,body:Fields,mode:string,actor:string,key?:string,email?:string):Promise<RouteResult> {
   const joined=path.join("/");
   if(joined==="connections/workspace") {
     if(!workspaceLiveEnabled(mode)||desktopProfile()!=="workspace") throw new AppError("not_found","Liveforbindelserne findes i Windows-arbejdsrummet.",404);
@@ -261,7 +261,7 @@ async function dispatch(path:string[],method:string,params:Fields,body:Fields,mo
     if(joined==="keywords/research") return completed(await keywordResearch(params,mode));
     if(joined==="seo/suggestions") return completed(await seoSuggestions(mode));
     if(joined==="search") return completed(await searchObjects(params.q));
-    if(joined==="system"||joined==="status") return completed(await systemOverview());
+    if(joined==="system"||joined==="status") return completed(await systemOverview(email));
     if(joined==="openapi") return completed(openApi());
     if(joined==="jobs") return completed({items:await recentJobs(50)});
     if(joined==="audiences/cohorts") return completed(await audienceCohorts(params,mode));
@@ -368,7 +368,7 @@ export async function apiRequest(request:Request,path:string[]) {
     let outcome:RouteResult;
     if(method==="POST"&&joined==="imports/observed") outcome=completed(await importObservedExtracts(await jsonBody(request,observedImportBytes)),201);
     else if(method==="POST"&&joined==="imports/preview") outcome=await uploadPreview(request,key);
-    else outcome=await dispatch(path,method,params,["POST","PATCH"].includes(method)?await jsonBody(request):{},auth.mode,auth.id,key);
+    else outcome=await dispatch(path,method,params,["POST","PATCH"].includes(method)?await jsonBody(request):{},auth.mode,auth.id,key,auth.email);
     if(outcome instanceof Response) return outcome;
     const result=outcome.data;
     const meta={schema_version:"1.0",data_mode:auth.mode,as_of:appAsOf(auth.mode),coverage_status:result&&typeof result==="object"&&"coverage" in result?result.coverage:"unknown",snapshot_id:result&&typeof result==="object"&&"snapshotId" in result?result.snapshotId:null};

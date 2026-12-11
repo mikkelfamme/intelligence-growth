@@ -8,7 +8,7 @@ create table growth_owner (
   singleton boolean not null default true unique check (singleton),
   issuer text not null,
   subject text not null,
-  display_name text not null default 'Mikkel',
+  display_name text not null default 'Ejer',
   timezone text not null default 'Europe/Copenhagen',
   locale text not null default 'da-DK',
   created_at timestamptz not null default now(),

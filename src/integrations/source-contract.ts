@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
 import Decimal from "decimal.js";
 import { z } from "zod";
-import { workspaceConfig } from "../config/workspace";
+import { workspaceConfig, workspacePrimaryGoogleAccount } from "../config/workspace";
 
 export const SOURCE_PROVIDERS = [
   "bigquery", "google_ads", "ga4", "meta", "search_console", "microsoft_ads", "openai_ads", "pagespeed", "tickets", "parking", "manual",
 ] as const;
 export type SourceProvider = typeof SOURCE_PROVIDERS[number];
 export const BIGQUERY_SEARCH_ROWS_PER_RUN = 450_000;
-export const GOOGLE_ADS_B2C_ACCOUNT = workspaceConfig.googleAdsB2c;
+/** Kontoen med konverteringshandlingerne (rollen primary). Navnet er bevaret af hensyn til eksisterende kode. */
+export const GOOGLE_ADS_B2C_ACCOUNT = workspacePrimaryGoogleAccount;
 export const GOOGLE_ADS_B2C_ACTION_SOURCE = "google_ads_b2c_actions";
 export const GOOGLE_ADS_B2C_CONVERSION_ACTIONS = {
   purchase: `google_ads.purchase.${workspaceConfig.googleAdsPurchaseAction}`,

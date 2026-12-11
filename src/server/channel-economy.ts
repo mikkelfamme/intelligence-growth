@@ -1,7 +1,8 @@
 import { readAttribution, readWebCampaigns } from "../db/facts";
 import { list, type RecordData } from "../db/store";
 import { budgetForecast, budgetForecastSchema, budgetScopeSchema, validateBudgetHierarchy } from "../domain/budget";
-import { campaignAccounts, campaignChannel, channelLabels, externalMedia, knownAccounts } from "../domain/campaigns";
+import { campaignAccounts, campaignChannel, channelLabels, externalMedia } from "../domain/campaigns";
+import { workspaceCampaignAccounts } from "../config/workspace";
 import { Amount, attributedMetrics, calendarDays, fundingGroup, mediaMetrics, type Coverage, type MediaRow, type Metric } from "../domain/metrics";
 import type { Scope } from "./contracts";
 import { mediaCoverage, recordName, scopeFacts } from "./marketing";
@@ -45,7 +46,7 @@ function accountLabel(id: string, source: string, accounts: CampaignAccount[]) {
 
 function grantAccount(source: string, id: string, accounts: CampaignAccount[]) {
   return campaignChannel({ source }) === "google"
-    && (id === "demo-grants" || [...knownAccounts, ...accounts].some(account => account.accountKey === "grants" && account.accountId === id));
+    && (id === "demo-grants" || [...workspaceCampaignAccounts, ...accounts].some(account => account.role === "grants" && account.accountId === id));
 }
 
 function mediaFor(
@@ -229,7 +230,7 @@ export async function channelEconomy(raw: unknown, mode: string) {
   const [attribution, budgetRecords, settings, webRows] = await Promise.all([
     readAttribution(dates), list("budget", { limit: 1000 }), list("setting", { filters: { kind: "campaign_account" } }), readWebCampaigns(dates),
   ]);
-  const accounts = campaignAccounts(settings);
+  const accounts = campaignAccounts(settings, workspaceCampaignAccounts);
   const digital = current.media.filter(isDigital).map(row => grantAccount(row.source, row.accountId, accounts) ? { ...row, funding: "grant_credit" as const } : row);
   const media = digital.filter(row => channelMatches(row, scope.channel));
   const channels = channelLines(current, media, attribution.filter(row => row.source !== "google_ads_b2c_actions"), accounts);

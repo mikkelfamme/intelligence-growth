@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Afviser commits med oplysninger, der kan identificere organisationen (se scripts/check-private.ts).
+# Slå til én gang pr. klon: pnpm hooks:install
+exec pnpm -s check:private --staged

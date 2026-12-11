@@ -1,4 +1,4 @@
-import { workspaceConfig } from "../config/workspace";
+import { workspaceGrantAccounts } from "../config/workspace";
 import Decimal from "decimal.js";
 import { z } from "zod";
 import type { KeywordLanguage, KeywordMarket, PlannerIdea } from "../domain/keywords";
@@ -220,7 +220,7 @@ export async function syncGoogleAds(config: SourceConfig, range: SourceRange, ru
   const client = new Client(config, runtime);
   const facts = emptySourceFacts();
   const warnings: string[] = [];
-  const grants = new Set(config.grantAccounts ?? [workspaceConfig.googleAdsGrants]);
+  const grants = new Set(config.grantAccounts ?? workspaceGrantAccounts);
   for (const account of client.settings.accounts) {
     const details = await accountDetails(client, account);
     if (details.manager) {
@@ -302,7 +302,7 @@ export async function prepareGoogleChange(input: unknown, config: SourceConfig, 
   const client = new Client(config, runtime);
   if (draft.kind === "budget") {
     const details = await accountDetails(client, draft.accountId);
-    if ((config.grantAccounts ?? [workspaceConfig.googleAdsGrants]).includes(draft.accountId)) {
+    if ((config.grantAccounts ?? workspaceGrantAccounts).includes(draft.accountId)) {
       throw new SourceError("unsupported_change", "Kontant budgetændring kan ikke planlægges på en Grants-konto.", 422);
     }
     const rows = await client.search(draft.accountId, `

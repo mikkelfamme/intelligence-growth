@@ -361,13 +361,13 @@ describe("ticket and platform export mapping", () => {
     expect(previewAudienceDestination({
       destination: "google_ads", memberCount: 100, activatableCount: null, campaignType: "PERFORMANCE_MAX",
     })).toMatchObject({ state: "blocked", platformStatus: "not_submitted", matchCount: null, verifiedApplied: false });
-    const contact = { email: " A.B+alias@GMAIL.COM ", phone: "+4511223344", eligibleForAudienceMatching: true };
+    const contact = { email: " A.B+alias@GMAIL.COM ", phone: "+4511223344", eligibleForAudienceMatching: true }; // privacy-check: ignore-line
     expect(() => hashAuthorizedMatchIdentifier(contact, "meta", { approved: true, mode: "demo" }))
       .toThrowError(SourceError);
     expect(hashAuthorizedMatchIdentifier(contact, "google_ads", { approved: true, mode: "production" }))
-      .toEqual({ hashedEmail: sha("ab@gmail.com"), hashedPhoneNumber: sha("+4511223344") });
+      .toEqual({ hashedEmail: sha("ab@gmail.com"), hashedPhoneNumber: sha("+4511223344") }); // privacy-check: ignore-line
     expect(hashAuthorizedMatchIdentifier(contact, "meta", { approved: true, mode: "production" }))
-      .toEqual({ schema: ["EMAIL", "PHONE"], data: [[sha("a.b+alias@gmail.com"), sha("4511223344")]] });
+      .toEqual({ schema: ["EMAIL", "PHONE"], data: [[sha("a.b+alias@gmail.com"), sha("4511223344")]] }); // privacy-check: ignore-line
     expect(internalAudienceCsv(["v1:fixture-a", "v1:fixture-a", "v1:fixture-b"])).toBe("subject_key\nv1:fixture-a\nv1:fixture-b\n");
   });
 });

@@ -16,7 +16,7 @@ export const owners = pgTable('growth_owner', {
   singleton: boolean().notNull().default(true).unique(),
   issuer: text().notNull(),
   subject: text().notNull(),
-  displayName: text('display_name').notNull().default('Mikkel'),
+  displayName: text('display_name').notNull().default('Ejer'),
   timezone: text().notNull().default('Europe/Copenhagen'),
   locale: text().notNull().default('da-DK'),
   createdAt: instant('created_at').notNull().defaultNow(),

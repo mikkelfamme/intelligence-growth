@@ -10,12 +10,12 @@ import {
 import { fingerprint } from "../db/hash";
 import { snapshots } from "../db/schema";
 import { withIdempotency } from "../db/store";
-import { workspaceConfig } from "../config/workspace";
+import { workspaceGrantAccounts } from "../config/workspace";
 
 export const observedImportBytes = 16 * 1024 * 1024;
 const dayMs = 86_400_000;
 const importSource = "provider_extract";
-const grantAccount = workspaceConfig.googleAdsGrants;
+const grantAccounts = new Set(workspaceGrantAccounts);
 const providers = z.enum(["google_ads", "meta", "ga4", "search_console"]);
 const factsSchema = z.strictObject({
   media: z.array(mediaFactSchema.strict()).max(75_000).default([]),
@@ -108,7 +108,7 @@ function prepare(extract: z.output<typeof extractSchema>) {
     invalid("Medieforbrug kræver en oplyst kontovaluta.");
   }
   if (extract.provider === "google_ads" && facts.media.some(row =>
-    (row.funding === "grant") !== (extract.accountId === grantAccount))) {
+    (row.funding === "grant") !== grantAccounts.has(extract.accountId))) {
     invalid("Google Grants skal holdes særskilt fra kontant annonceforbrug.");
   }
 

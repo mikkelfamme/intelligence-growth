@@ -116,7 +116,7 @@ const settingShapes = {
   }),
   action_policy: actionSettingsSchema,
   campaign_template: z.object({ defaults: campaignDefaultsSchema }),
-  campaign_account: z.object({ accountKey: z.enum(["b2c","b2b","grants"]), accountId: z.string().trim().min(1).max(80) }),
+  campaign_account: z.object({ accountKey: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/), accountId: z.string().trim().min(1).max(80) }),
   budget_policy: z.object({ minCompleteDays: z.number().int().min(0).max(3660) }),
   funnel_targets: z.object({ targets: z.partialRecord(funnelRoleSchema, target), market: name.optional() }),
   seo_policy: z.object({ channel: publicationChannelSchema, policy: publicationPolicySchema }),

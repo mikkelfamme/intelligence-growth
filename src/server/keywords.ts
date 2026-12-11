@@ -2,7 +2,7 @@ import { z } from "zod";
 import { readMode } from "../db/config";
 import { publishSnapshot, readKeywordSources, readKeywordTotals, readSearch, type CanonicalFacts, type SearchFactFilters } from "../db/facts";
 import { fingerprint, list } from "../db/store";
-import { knownAccounts } from "../domain/campaigns";
+import { workspaceCampaignAccounts } from "../config/workspace";
 import {
   collectKeywordFacts, keywordExclusionMatcher, keywordExclusionModes, keywordExclusionQueryLimit,
   keywordLanguages, keywordMarkets, keywordPage, keywordPageSchema, keywordSortSchema, keywordText,
@@ -67,7 +67,7 @@ function singleSearchBasis(rows: SearchSources, page?: string) {
 
 function accountOptions(configs: SourceConfig[]) {
   return [...new Set(configs.flatMap(config => config.googleAccounts ?? []))].map(id => {
-    const account = knownAccounts.find(candidate => candidate.accountId === id);
+    const account = workspaceCampaignAccounts.find(candidate => candidate.accountId === id);
     return { id, label: account ? `${account.name} · ${id}` : id };
   });
 }

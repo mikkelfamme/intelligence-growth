@@ -152,7 +152,7 @@ test('G03/G04/G08 the installed workspace exposes its identity and accepts expli
     const nextRequest = new NextRequest(`${base}/api/v1/system`, { headers: {
       Cookie: cookie, Host: authority, 'X-Forwarded-Host': authority, 'X-Forwarded-Proto': 'http', 'X-Forwarded-Port': new URL(base).port,
     } })
-    await expect(owner(nextRequest)).resolves.toEqual({ id: 'development-mikkel', mode: 'development' })
+    await expect(owner(nextRequest)).resolves.toEqual({ id: 'development-owner', mode: 'development' })
     await expect(startLogin(new Request(`${base}/auth/login`))).rejects.toMatchObject({ code: 'not_found', status: 404 })
     expect(await list('budget')).toEqual([])
 
@@ -182,7 +182,7 @@ test('G04 installed and portable demo remain demo, with an explicit realtime opt
 
     vi.stubEnv('GROWTH_DESKTOP_PROFILE', undefined)
     vi.stubEnv('GROWTH_DESKTOP_TOKEN', undefined)
-    await expect(owner(localRequest())).resolves.toEqual({ id: 'demo-mikkel', mode: 'demo' })
+    await expect(owner(localRequest())).resolves.toEqual({ id: 'demo-owner', mode: 'demo' })
     const portable = await (await apiRequest(localRequest(), ['system'])).json()
     expect(portable).toMatchObject({ data: { demoInstance: installedInstance }, meta: { data_mode: 'demo' } })
     expect(portable.data.desktopProfile).toBeUndefined()

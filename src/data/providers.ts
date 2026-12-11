@@ -6,6 +6,7 @@
 // fra Secret Manager. Konto-id'er læses fra miljøet, aldrig fra koden.
 
 import { workspaceConfig } from "../config/workspace";
+import { googleAdsAccountList, grantGoogleAdsAccounts } from "../config/google-ads-accounts";
 import { GA4_API, GA4_READ_SCOPE } from "../integrations/ga4";
 import { GOOGLE_ADS_API } from "../integrations/google-ads";
 import { GOOGLE_ADS_SCOPE, googleAccessToken } from "../integrations/google-auth";
@@ -89,11 +90,16 @@ export function ga4Provider(runtime: SourceRuntime = {}): LiveProvider {
   };
 }
 
-/** Google Ads-konti til live-tal: GOOGLE_ADS_ACCOUNT_IDS, ellers B2C- og B2B-kontoen. Kontoen i WORKSPACE_GOOGLE_ADS_GRANTS_ID og LIVE_EXCLUDED_GOOGLE_ADS_ACCOUNTS udelades. */
+/**
+ * Google Ads-konti til live-tal: GOOGLE_ADS_ACCOUNT_IDS, ellers de konfigurerede konti
+ * (WORKSPACE_GOOGLE_ADS_ACCOUNTS eller de ældre B2C/B2B-variabler). Konti med rollen grants
+ * og konti i LIVE_EXCLUDED_GOOGLE_ADS_ACCOUNTS udelades. Demokonti bruges aldrig.
+ */
 export function googleAdsAccounts(env: Env = process.env) {
-  const excluded = new Set([...list(env.LIVE_EXCLUDED_GOOGLE_ADS_ACCOUNTS), ...list(env.WORKSPACE_GOOGLE_ADS_GRANTS_ID)]);
+  const configured = googleAdsAccountList(env, { demo: false });
+  const excluded = new Set([...list(env.LIVE_EXCLUDED_GOOGLE_ADS_ACCOUNTS), ...grantGoogleAdsAccounts(configured)]);
   const chosen = list(env.GOOGLE_ADS_ACCOUNT_IDS);
-  const fallback = [...list(env.WORKSPACE_GOOGLE_ADS_B2C_ID), ...list(env.WORKSPACE_GOOGLE_ADS_B2B_ID)];
+  const fallback = configured.filter((account) => account.role !== "grants").map((account) => account.id);
   return [...new Set(chosen.length ? chosen : fallback)].filter((id) => id.length === 10 && !excluded.has(id));
 }
 

@@ -12,7 +12,7 @@ import { BIGQUERY_READ_SCOPE, SEARCH_CONSOLE_READ_SCOPE } from "../integrations/
 import { SourceError, sourceConfigSchema, sourceSetup, type SourceConfig } from "../integrations/sources";
 import { AppError, localDay } from "./contracts";
 import { readWorkspaceHistory } from "./workspace-history";
-import { workspaceConfig, workspaceGoogleAccounts } from "../config/workspace";
+import { workspaceConfig, workspaceGoogleAccounts, workspaceGrantAccounts } from "../config/workspace";
 
 export const workspaceProviderSchema = z.enum(["bigquery", "google_ads", "ga4", "meta", "search_console", "microsoft_ads", "openai_ads", "klaviyo"]);
 type WorkspaceProvider = z.infer<typeof workspaceProviderSchema>;
@@ -74,10 +74,10 @@ export function workspaceRuntimeConfig(provider: string, raw: SourceConfig): Sou
     mappings: WORKSPACE_MAPPINGS.filter(mapping => mapping.role !== "ga4_utm"),
     maxBytesPerQuery: 100 * 1024 ** 2, dailyBytesLimit: 2 * 1024 ** 3,
     maxRequestsPerRun: workspaceBigQueryRequestLimit, lookbackDays: 7,
-    googleAccounts, grantAccounts: [googleAccounts[2]], accountTimezones: Object.fromEntries(googleAccounts.map(id => [id, timeZone])),
+    googleAccounts, grantAccounts: workspaceGrantAccounts, accountTimezones: Object.fromEntries(googleAccounts.map(id => [id, timeZone])),
     metaAccount, metaTimezone: timeZone, ga4PropertyId: workspaceConfig.ga4PropertyId, ga4Timezone: timeZone, property: gscExportProperty,
   };
-  if (provider === "google_ads") return { ...state, googleAccounts, grantAccounts: [googleAccounts[2]], lookbackDays: 14 };
+  if (provider === "google_ads") return { ...state, googleAccounts, grantAccounts: workspaceGrantAccounts, lookbackDays: 14 };
   if (provider === "ga4") return { ...state, ga4PropertyId: workspaceConfig.ga4PropertyId, lookbackDays: 7,
     ga4UtmOnly: raw.ga4UtmOnly, ga4ShopHostname: workspaceConfig.shopHostname };
   if (provider === "meta") return { ...state, metaAccount, lookbackDays: 14 };

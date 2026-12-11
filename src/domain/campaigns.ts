@@ -1,21 +1,31 @@
 import { z } from "zod";
 import { funnelRoleSchema } from "./funnel";
+import type { GoogleAdsAccount, GoogleAdsRole } from "../config/google-ads-accounts";
 
 export const campaignChannels = ["google", "meta", "openai", "bing", "other"] as const;
 export const channelLabels = { google: "Google", meta: "Meta", openai: "OpenAI", bing: "Bing", other: "Andet" };
-export const knownAccounts = [
-  { accountKey: "b2c", accountId: "1111111111", name: "B2C" },
-  { accountKey: "b2b", accountId: "2222222222", name: "B2B" },
-  { accountKey: "grants", accountId: "4444444444", name: "Grants" },
-] as const;
+export type KnownAccount = { accountKey: string; accountId: string; name: string; role: GoogleAdsRole };
 
-export function campaignAccounts(settings: { data: Record<string, unknown> }[]) {
-  return knownAccounts.map(account => {
+/** Opdigtede demokonti. Server og UI bruger de konfigurerede konti (WORKSPACE_GOOGLE_ADS_ACCOUNTS), når de findes. */
+export const demoAccounts: readonly KnownAccount[] = [
+  { accountKey: "b2c", accountId: "1111111111", name: "B2C", role: "primary" },
+  { accountKey: "b2b", accountId: "2222222222", name: "B2B", role: "standard" },
+  { accountKey: "grants", accountId: "4444444444", name: "Grants", role: "grants" },
+];
+
+export function knownAccountsFrom(accounts: readonly GoogleAdsAccount[]): KnownAccount[] {
+  return accounts.map(({ key, id, label, role }) => ({ accountKey: key, accountId: id, name: label, role }));
+}
+
+/** Kontiene med de navne og id'er, der er tilpasset under Indstillinger. */
+export function campaignAccounts(settings: { data: Record<string, unknown> }[], known: readonly KnownAccount[] = demoAccounts) {
+  return known.map(account => {
     const custom = settings.find(({ data }) => data.kind === "campaign_account" && data.accountKey === account.accountKey);
     return {
       accountKey: account.accountKey,
       accountId: typeof custom?.data.accountId === "string" ? custom.data.accountId : account.accountId,
       name: typeof custom?.data.name === "string" ? custom.data.name : account.name,
+      role: account.role,
     };
   });
 }

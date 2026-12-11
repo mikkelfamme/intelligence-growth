@@ -4,6 +4,9 @@
 // sættes som miljøvariabler i den lokale .env eller i Cloud Run, og må aldrig committes.
 // Se .env.example for den fulde liste.
 
+import { knownAccountsFrom } from "../domain/campaigns";
+import { googleAdsAccountList, grantGoogleAdsAccounts, primaryGoogleAdsAccount, type GoogleAdsAccount } from "./google-ads-accounts";
+
 const text = (key: string, fallback: string) => process.env[key]?.trim() || fallback;
 
 export const workspaceConfig = {
@@ -13,9 +16,6 @@ export const workspaceConfig = {
   bigQueryProject: text("WORKSPACE_BIGQUERY_PROJECT", "demo-marketing-project"),
   bigQueryDataset: text("WORKSPACE_BIGQUERY_DATASET", "marketing_mart"),
   bigQueryRegion: text("WORKSPACE_BIGQUERY_REGION", "EU"),
-  googleAdsB2c: text("WORKSPACE_GOOGLE_ADS_B2C_ID", "1111111111"),
-  googleAdsB2b: text("WORKSPACE_GOOGLE_ADS_B2B_ID", "2222222222"),
-  googleAdsGrants: text("WORKSPACE_GOOGLE_ADS_GRANTS_ID", "4444444444"),
   googleAdsPurchaseAction: text("WORKSPACE_GOOGLE_ADS_PURCHASE_ACTION_ID", "5555555555"),
   googleAdsStoreVisitsAction: text("WORKSPACE_GOOGLE_ADS_STORE_VISITS_ACTION_ID", "666666666"),
   metaAccount: text("WORKSPACE_META_ACCOUNT_ID", "9000000000000001"),
@@ -25,6 +25,23 @@ export const workspaceConfig = {
   searchConsoleProperty: text("WORKSPACE_SEARCH_CONSOLE_PROPERTY", "sc-domain:akvarium.example"),
 } as const;
 
-export const workspaceGoogleAccounts = [
-  workspaceConfig.googleAdsB2c, workspaceConfig.googleAdsB2b, workspaceConfig.googleAdsGrants,
-];
+/** Google Ads-konti fra WORKSPACE_GOOGLE_ADS_ACCOUNTS (eller de tre ældre variabler). Se google-ads-accounts.ts. */
+// En ugyldig liste stopper ikke appen: kontolisten er tom (aldrig demokonti), og systemstatus
+// svarer setup_required med forklaringen, så fejlen kan ses i appen og i Cloud Run-loggen.
+function loadGoogleAdsAccounts(): { accounts: GoogleAdsAccount[]; error?: string } {
+  try {
+    return { accounts: googleAdsAccountList() };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "WORKSPACE_GOOGLE_ADS_ACCOUNTS er ugyldig.";
+    console.error(JSON.stringify({ event: "workspace_config_invalid", message }));
+    return { accounts: [], error: message };
+  }
+}
+const loaded = loadGoogleAdsAccounts();
+export const workspaceGoogleAdsAccounts = loaded.accounts;
+export const workspaceConfigError = loaded.error;
+export const workspaceGoogleAccounts = workspaceGoogleAdsAccounts.map(account => account.id);
+export const workspaceGrantAccounts = grantGoogleAdsAccounts(workspaceGoogleAdsAccounts);
+export const workspacePrimaryGoogleAccount = primaryGoogleAdsAccount(workspaceGoogleAdsAccounts)?.id ?? "";
+/** Samme konti i formatet, kampagnemodulet bruger (accountKey, accountId, name, role). */
+export const workspaceCampaignAccounts = knownAccountsFrom(workspaceGoogleAdsAccounts);

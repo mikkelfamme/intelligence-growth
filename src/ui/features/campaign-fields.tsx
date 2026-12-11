@@ -161,7 +161,7 @@ export function CampaignFields({ draft, onChange, settings, template = false }: 
         onChange={(source) => change({ source, accountId: draft.source === source ? draft.accountId : "", externalId: draft.source === source ? draft.externalId : "" })}
         help="Herfra henter appen kampagnens tal. Vælg f.eks. Google Ads for annonceforbrug og klik." />
       {showAccount && <CampaignSelect label="Google Ads-konto" value={draft.accountId} choices={accounts} empty="Vælg konto" onChange={(accountId) => change({ accountId })}
-        help="Vælg B2C, B2B eller Grants. Konto-id'erne kan tilpasses i Indstillinger." />}
+        help="Vælg en af de konfigurerede Google Ads-konti. Navne og id'er kan tilpasses i Indstillinger." />}
       {!template && !utm && <CampaignInput label="Eksternt kampagne-id" value={draft.externalId} onChange={(externalId) => change({ externalId })} maxLength={200}
         help="Kampagnens id hos annonceplatformen. Brug det til at knytte registreringen til de importerede målinger. Kan udfyldes senere." />}
     </div>

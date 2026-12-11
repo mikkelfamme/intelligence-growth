@@ -2,7 +2,8 @@ import { z } from "zod";
 import { readAttribution, readMedia, readWebCampaigns, type WebCampaignFact } from "../db/facts";
 import { archive, create, fingerprint, get, list, restore, type RecordData } from "../db/store";
 import { generateCampaignIdeas, type CampaignIdea } from "../domain/campaign-ideas";
-import { campaignAccounts, campaignChannel, campaignStatuses, channelLabels, externalMedia, knownAccounts } from "../domain/campaigns";
+import { campaignAccounts, campaignChannel, campaignStatuses, channelLabels, externalMedia } from "../domain/campaigns";
+import { workspaceCampaignAccounts } from "../config/workspace";
 import { allocateFunnel, funnelRoles, readClassification, type FunnelRole } from "../domain/funnel";
 import { Amount, attributedMetrics, dateAdd, mediaMetrics, selectCampaignDetailRows, type Metric } from "../domain/metrics";
 import { AppError, appAsOf, fieldsSchema, localDay, scopeFor, type Fields, type Scope } from "./contracts";
@@ -44,10 +45,10 @@ function uuidFor(key: string) {
   return `${hash.slice(0,8)}-${hash.slice(8,12)}-4${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
 }
 function accountFor(id: string | undefined, accounts: Account[]) {
-  if (id === "demo-search") return accounts.find(account=>account.accountKey==="b2c");
-  if (id === "demo-b2b") return accounts.find(account=>account.accountKey==="b2b");
-  if (id === "demo-grants") return accounts.find(account=>account.accountKey==="grants");
-  return accounts.find(account=>account.accountId===id) ?? knownAccounts.find(account=>account.accountId===id);
+  if (id === "demo-search") return accounts.find(account=>account.role==="primary");
+  if (id === "demo-b2b") return accounts.find(account=>account.accountKey==="b2b") ?? accounts.find(account=>account.role==="standard");
+  if (id === "demo-grants") return accounts.find(account=>account.role==="grants");
+  return accounts.find(account=>account.accountId===id) ?? workspaceCampaignAccounts.find(account=>account.accountId===id);
 }
 function hasMediaIdentity(data: Fields, row: MediaFact) {
   return data.externalId === row.campaignId && (!data.source || data.source === row.source)
@@ -207,7 +208,7 @@ async function campaignData(raw: unknown, mode: string) {
     readMedia(range),readMedia(recent),readAttribution(range),readWebCampaigns(range),list("setting",{limit:5000}),
   ]);
   const records=await catalogue([...media,...latest]);
-  const accounts=campaignAccounts(settings);
+  const accounts=campaignAccounts(settings,workspaceCampaignAccounts);
   const byExternalId=byKey(records,row=>String(row.data.externalId??""));
   const byUtm=byKey(records.filter(row=>row.data.utmSource&&row.data.utmMedium&&row.data.utmCampaign),row=>utmKey(row.data));
   const mediaById=byKey(media.filter(row=>row.campaignId),row=>row.campaignId!);

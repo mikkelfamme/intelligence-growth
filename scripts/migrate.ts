@@ -7,6 +7,17 @@ import { AppError } from '../src/db/errors'
 
 const directory = resolve(process.cwd(), 'src/db/migrations')
 
+// Migrationer, hvis indhold er rettet efter udgivelse uden at ændre det skema, de skaber.
+// Databaser, der har kørt den tidligere udgave (LF eller CRLF), godkendes stadig.
+// 0001_initial.sql: standardværdien for growth_owner.display_name blev neutraliseret i 2.0.9;
+// eksisterende databaser får samme standardværdi via 0004_neutral_owner.sql.
+const previousChecksums: Record<string, string[]> = {
+  '0001_initial.sql': [
+    '481b458370a71c87ba8b558a497635824af96d689e2ef9984cd0f6149dd8db66',
+    'ab5af0c9472151ffad7203c1a75254332b91fafbb954451b211bb585e3fe0723',
+  ],
+}
+
 async function run() {
   const mode = readMode()
   const pool = new Pool({ connectionString: databaseUrl(), max: 1, connectionTimeoutMillis: 5000 })
@@ -35,7 +46,8 @@ async function run() {
         const sql = await readFile(resolve(directory, file), 'utf8')
         const checksum = createHash('sha256').update(sql).digest('hex')
         if (checksums.has(file)) {
-          if (checksums.get(file) !== checksum) throw new AppError('migration_changed', `Anvendt migration er blevet ændret (${file}).`)
+          const recordedChecksum = checksums.get(file)!
+          if (recordedChecksum !== checksum && !previousChecksums[file]?.includes(recordedChecksum)) throw new AppError('migration_changed', `Anvendt migration er blevet ændret (${file}).`)
           continue
         }
         await client.query(sql)

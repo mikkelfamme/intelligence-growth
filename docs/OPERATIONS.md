@@ -44,3 +44,52 @@ På et netværk med administreret TLS-proxy kan Dockerbygningen bruge miljøets 
 docker build --secret id=build_ca,src=/sti/til/godkendt-ca-bundle.crt --target web .
 docker build --secret id=build_ca,src=/sti/til/godkendt-ca-bundle.crt --target worker .
 ~~~
+
+## Organisationens værdier i Cloud Run
+
+Repoet er offentligt og indeholder kun opdigtede værdier (»Akvariet«, `akvarium.example`). Rigtige konto-id'er, e-mailadresser, navne og domæner sættes kun på Cloud Run-tjenesten: som miljøvariabler eller som hemmeligheder i Secret Manager. Skabelonen er `deploy/cloudrun/service.yaml`, og den fulde liste står i `.env.example`.
+
+| Variabel | Format | Bemærkning |
+| --- | --- | --- |
+| `IAP_ALLOWED_EMAILS` | `e-mail,e-mail` | Navngivne konti, der må logge ind. Se ARCHITECTURE.md › Login med IAP. |
+| `IAP_ALLOWED_DOMAIN` | `domæne` | Kun til Workspace-konti med `hd`-claim. Kan være tom, når listen er sat. |
+| `WORKSPACE_USERS` | `e-mail:navn,e-mail:navn` | Navnet i menuen. Uden listen vises e-mailens lokale del. |
+| `WORKSPACE_OWNER_NAME` | `navn` | Navnet i den lokale app, demo og test (ikke under IAP). |
+| `WORKSPACE_GOOGLE_ADS_ACCOUNTS` | `id:navn:rolle,…` | Valgfrit antal konti. Rolle: `primary`, `standard` (standard) eller `grants`. Erstatter `WORKSPACE_GOOGLE_ADS_B2C_ID`, `…_B2B_ID` og `…_GRANTS_ID`, som stadig virker, når listen ikke er sat. |
+| Øvrige `WORKSPACE_*` | se `.env.example` | BigQuery-projekt, GA4, Meta, Search Console, domæner. |
+
+**Roller for Google Ads-konti.** `primary` er kontoen med købs- og butiksbesøgskonverteringerne (`WORKSPACE_GOOGLE_ADS_PURCHASE_ACTION_ID` og `…_STORE_VISITS_ACTION_ID`). Uden en `primary` bruges den første konto, der ikke er Grants. `grants` holdes adskilt fra kontant forbrug, kan ikke få planlagt kontante budgetændringer og indgår ikke i dagens live-tal. Konti vises med navnet fra listen. Navn og id kan tilpasses under Indstillinger › Kampagner; tilpasningen følger kontoens nøgle, som er navnet med små bogstaver (»B2C« → `b2c`). Skifter du navnet i listen, gælder en tidligere tilpasning ikke længere.
+
+**I Cloud Console.** Cloud Run › tjenesten › *Rediger og implementer ny revision* › fanen *Variabler og hemmeligheder* › *Tilføj variabel*. Skriv værdien præcis som i tabellen, med kommaer. Klik *Implementer*.
+
+**Med gcloud.** `--update-env-vars` bruger komma som skilletegn, så værdier med kommaer kræver et andet skilletegn. `^;^` foran sætter det til semikolon:
+
+~~~sh
+gcloud run services update <tjeneste> --region <region> \
+  --update-env-vars '^;^IAP_ALLOWED_EMAILS=ane@akvarium.example,akvariet@gmail.example;WORKSPACE_USERS=ane@akvarium.example:Ane Akvarist,akvariet@gmail.example:Akvariet;WORKSPACE_GOOGLE_ADS_ACCOUNTS=111-111-1111:Billetter:primary,444-444-4444:Grants:grants'
+~~~
+
+Brug ikke `--env-vars-file` til enkelte ændringer: den erstatter alle tjenestens miljøvariabler.
+
+**Som hemmelighed.** E-mailadresser og navne er personoplysninger. Vil du begrænse, hvem i projektet der kan se dem, så læg dem i Secret Manager i stedet for som almindelige variabler. En variabel kan ikke både være almindelig og hemmelighed, så fjern den almindelige først:
+
+~~~sh
+printf '%s' 'ane@akvarium.example,akvariet@gmail.example' | gcloud secrets create growth-iap-allowed-emails --data-file=-
+gcloud secrets add-iam-policy-binding growth-iap-allowed-emails --member serviceAccount:<runtime-identitet> --role roles/secretmanager.secretAccessor
+gcloud run services update <tjeneste> --region <region> --remove-env-vars IAP_ALLOWED_EMAILS
+gcloud run services update <tjeneste> --region <region> --update-secrets IAP_ALLOWED_EMAILS=growth-iap-allowed-emails:latest
+~~~
+
+*Kontrol:* Åbn appen via IAP. Menuen viser dit navn fra `WORKSPACE_USERS`. Under Indstillinger › Kampagner står de konfigurerede Google Ads-konti. En fejl i en af listerne får appen til at melde manglende opsætning med variablens navn og kontoens nummer i listen; Cloud Run-loggen har samme besked (`workspace_config_invalid` for kontolisten).
+
+## Kontrol af følsomme oplysninger
+
+`pnpm check:private` fejler, hvis repoet indeholder termer fra den lokale denylist eller noget, der ligner rigtige e-mailadresser, konto-id'er, projektnumre, Cloud Run-adresser eller domæner.
+
+1. Opret `.denylist` i repoets rod med én term pr. linje (organisationens navn, domæne, personnavne, konto-id'er). `#` er kommentar. En term matcher som delstreng; start linjen med `=` for kun at matche hele ord. Filen står i `.gitignore` og må aldrig committes; kontrollen fejler, hvis den bliver lagt klar til commit.
+2. Slå pre-commit-kontrollen til én gang pr. klon: `pnpm hooks:install`. Herefter tjekkes de filer, der lægges klar til commit.
+3. I GitHub kører `.github/workflows/privacy.yml` ved hver push og pull request. Læg de samme termer i hemmeligheden `PRIVATE_DENYLIST` under repoets *Settings › Secrets and variables › Actions › New repository secret*. Uden den kører kun mønsterkontrollen.
+
+Kontrollen skriver fil, linje og type, men aldrig selve denylist-termen. Er et fund opdigtet, så brug `akvarium.example` eller pladsholder-id'er som `1111111111`. Som sidste udvej kan en linje undtages med kommentaren `privacy-check: ignore-line`.
+
+Upload via GitHubs webside springer pre-commit over. Her er GitHub-workflowet den eneste kontrol, og det fanger først fejlen efter commit'et. Ved upload af hele filer: kør `pnpm check:private` lokalt før upload.

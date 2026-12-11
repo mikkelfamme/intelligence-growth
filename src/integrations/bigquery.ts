@@ -1,4 +1,4 @@
-import { workspaceConfig } from "../config/workspace";
+import { workspaceGrantAccounts } from "../config/workspace";
 import Decimal from "decimal.js";
 import { z } from "zod";
 import { BIGQUERY_READ_SCOPE, googleAccessToken } from "./google-auth";
@@ -535,7 +535,7 @@ export function mapBigQueryRows(
   facts = emptySourceFacts(),
 ) {
   const unique = new Set<string>();
-  const grantAccounts = new Set(config.grantAccounts ?? [workspaceConfig.googleAdsGrants]);
+  const grantAccounts = new Set(config.grantAccounts ?? workspaceGrantAccounts);
   for (const row of rows) {
     const date = parseSourceDate(row.date);
     let key: string;
