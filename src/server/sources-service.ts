@@ -18,6 +18,7 @@ import {
   syncSource, verifySource, type SourceConfig, type SourceRange, type SourceRuntime, type SourceVerification,
 } from "../integrations/sources";
 import { AppError, appAsOf, localDay } from "./contracts";
+import { mergeSynced } from "./once-plan";
 import { reserveKlaviyoRequest, runKlaviyoSync, runKlaviyoVerification } from "./journey-service";
 import { localQuotaDates, numericSetting, reserveBigQueryBytes, reserveQuota } from "./quota";
 import {
@@ -275,6 +276,9 @@ export async function runSourceSync(row: RecordData, inputRange: SourceRange, mo
         watermark: result.watermark ?? null,
         schemaFingerprints: tables ? { ...latest.data.schemaFingerprints as Record<string, string> | undefined, ...result.schemaFingerprints } : result.schemaFingerprints ?? {},
         snapshotId: snapshot.snapshotId, nextScheduledAt: nextScheduled(provider, observedAt, config, workspace),
+        // Den sammenhængende periode, der er hentet uden fejl. Workerens once-tilstand planlægger ud fra den.
+        ...mergeSynced(latest.data, range),
+        refreshedOn: range.to >= localDay(observedAt).subtract({ days: 1 }).toString() ? localDay(observedAt).toString() : latest.data.refreshedOn ?? null,
       };
       const saved = await patchInTransaction(tx, "connection", row.id, latest.version, fields, { actor: "worker:sync" });
       return {

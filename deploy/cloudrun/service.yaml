@@ -13,6 +13,7 @@
 #   ${WORKSPACE_GOOGLE_ADS_ACCOUNTS} Google Ads-konti: id:navn:rolle, kommasepareret, fx 111-111-1111:Billetter:primary
 #   ${CLOUD_SQL}          <projekt>:<region>:<instans> for appens tilstandsdatabase
 #   ${APP_BASE_URL}       adressen brugerne åbner, fx https://growth.akvarium.example/
+#   ${WORKER_JOB}         navnet på Cloud Run-jobbet med workeren, fx growth-worker (se docs/OPERATIONS.md › Cloud Run Job)
 #   ${BIGQUERY_PROJECT}   GCP-projektet med marketingmartet, fx akvariet-data
 #   ${BIGQUERY_DATASET}   datasættet med views, fx marketing_mart
 #   ${BIGQUERY_REGION}    datasættets placering, fx EU (skal matche datasættet)
@@ -64,6 +65,10 @@ spec:
             - { name: WORKSPACE_USERS, value: "${WORKSPACE_USERS}" }
             - { name: WORKSPACE_GOOGLE_ADS_ACCOUNTS, value: "${WORKSPACE_GOOGLE_ADS_ACCOUNTS}" }
             - { name: HISTORY_SOURCE, value: bigquery }
+            # Knapper i appen starter workeren som Cloud Run Job (jobs.run). Kræver rollen Cloud Run Jobs Executor på jobbet.
+            - { name: APP_RUNNER, value: cloud-run-job }
+            - { name: WORKER_JOB, value: "${WORKER_JOB}" }
+            - { name: WORKER_JOB_REGION, value: "${REGION}" }
             - { name: LIVE_SOURCES, value: "ga4,google_ads,meta" }
             - { name: GA4_USE_ADC, value: "true" }
             - { name: BIGQUERY_USE_ADC, value: "true" }

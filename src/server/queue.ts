@@ -136,19 +136,21 @@ export async function heartbeatJob(id:string,queueId:string) {
   const result=await pool.query("update growth_job set heartbeat_at=now(),lease_until=now()+interval '30 seconds' where id=$1 and queue_id=$2 and state='running'",[id,queueId]);
   return result.rowCount===1;
 }
-export async function finishJob(row:JobRow,result:unknown,problem?:{code:string;message:string;retryable?:boolean;retryAfterMs?:number}) {
+export type FinishedState="succeeded"|"failed"|"retry_wait"|"lost";
+export async function finishJob(row:JobRow,result:unknown,problem?:{code:string;message:string;retryable?:boolean;retryAfterMs?:number}):Promise<FinishedState> {
   const boss=await jobBoss();
-  await tx(async client=>{
+  return tx(async client=>{
     const active=await client.query("select id from growth_job where id=$1 and queue_id=$2 and state='running' for update",[row.id,row.queueId]);
-    if(!active.rowCount) return;
+    if(!active.rowCount) return "lost";
     if(problem?.retryable && problem.code!=="external_result_unknown" && row.attempts<4 && (problem.retryAfterMs??0)<=86400_000) {
       const delay=Math.max(problem.retryAfterMs??0,2500*2**(row.attempts-1)+Math.floor(Math.random()*750));
       const next=new Date(Date.now()+delay);
       const queueId=await sendOn(boss,client,row.kind as JobKind,row.id,next);
       await client.query("update growth_job set state='retry_wait',queue_id=$3,lease_until=null,error_code=$4,error_message=$5,due_at=$6,updated_at=now() where id=$1 and queue_id=$2",[row.id,row.queueId,queueId,problem.code,problem.message,next]);
-      return;
+      return "retry_wait";
     }
     await client.query("update growth_job set state=$3,result=$4,error_code=$5,error_message=$6,lease_until=null,updated_at=now() where id=$1 and queue_id=$2",[row.id,row.queueId,problem?"failed":"succeeded",JSON.stringify(result??null),problem?.code??null,problem?.message??null]);
+    return problem?"failed":"succeeded";
   });
 }
 export async function recoverJobs() {

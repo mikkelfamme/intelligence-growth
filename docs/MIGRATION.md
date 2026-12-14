@@ -11,7 +11,7 @@ Planen for etape 6. **Intet er slettet endnu.** Den lokale Windows-opstart virke
 | Åbner demoen på Windows | `scripts/open-demo-windows.mjs` | Demo på Cloud Run eller `scripts/local.sh demo` for udviklere |
 | Login med engangskode fra opstartsscriptet | Desktop-delen af `src/server/auth.ts` (`desktopSettings`, `redeemBrowserWorkspace`, `/auth/desktop-browser`) | IAP (`AUTH_MODE=iap`) |
 | Lokal database | PostgreSQL på pc'en | Cloud SQL for PostgreSQL. Det samme skema og de samme migrationer |
-| Baggrundsjob (synkronisering, regler, backup) | `src/server/worker.ts`, `src/server/queue.ts` (pg-boss) | Bevares indtil videre. Se afsnit 3 |
+| Baggrundsjob (synkronisering, regler, backup) | `src/server/worker.ts`, `src/server/queue.ts` (pg-boss) | Cloud Run Job `growth-worker` med `--once`, startet dagligt af Cloud Scheduler. Se afsnit 3 |
 
 ## 2. Rækkefølge
 
@@ -47,10 +47,12 @@ Workeren kører synkroniseringer, regler, modelkørsler, eksport og backup via p
 | Mulighed | Fordel | Ulempe |
 |---|---|---|
 | **A. Behold workeren som én altid kørende instans** (Dockerfile-målet `worker`), fx som Cloud Run worker pool eller på en lille VM | Ingen kodeændring. Afprøvet | Koster en instans døgnet rundt. Kontrollér, at den valgte Cloud Run-type er tilgængelig i regionen |
-| **B. Cloud Scheduler + Cloud Run Jobs** | Betaler kun for kørselstid. Ingen kø i databasen | Kræver en kørselstilstand »kør forfaldne job og stop« i `worker.ts` og en omskrivning af jobstyringen |
+| **B. Cloud Scheduler + Cloud Run Jobs** | Betaler kun for kørselstid | Hændelser og gæsterejsetrin behandles én gang dagligt i stedet for hvert kvarter/minut. Køen ligger stadig i PostgreSQL |
 | **C. Lad BigQuery overtage synkroniseringen** | Martet indlæses allerede uden for appen. Appen behøver ikke kopiere data | Lokale funktioner, der læser fra PostgreSQL-fakta, skal flyttes til BigQuery først |
 
-**Anbefaling:** Brug A ved skiftet, så der kun ændres én ting ad gangen. Planlæg C bagefter. Når historikken og dagens tal kommer fra BigQuery og live-API'erne, er det meste af synkroniseringen overflødig. Så er pg-boss kun nødvendig til eksport, backup og modelkørsler, som kan blive til Cloud Run Jobs (B).
+**Valgt (2.0.11): B.** Workeren har tilstanden »kør forfaldne job og stop« (`--once`). Cloud Scheduler starter den som Cloud Run Job kl. 09.00 Europe/Copenhagen, og knapperne i appen starter den efter behov (`APP_RUNNER=cloud-run-job`). Den første fulde synkronisering startes manuelt efter deploy. Kommandoer, IAM-roller og hvad once-tilstanden ændrer står i OPERATIONS.md › Cloud Run Job. A virker stadig uændret, også lokalt (`pnpm worker`).
+
+C kan stadig komme bagefter. Når historikken og dagens tal kommer fra BigQuery og live-API'erne, er det meste af synkroniseringen overflødig.
 
 ## 4. Sletteliste
 
@@ -80,7 +82,7 @@ Filerne slettes først efter trin 8 og en udtrykkelig godkendelse. Testene for d
 
 **Bevares**
 - `scripts/local.sh` (demo, e2e og udvikling på Linux og macOS).
-- `src/server/worker.ts` og `src/server/queue.ts`, indtil afsnit 3 er besluttet.
+- `src/server/worker.ts` og `src/server/queue.ts`. De kører nu som Cloud Run Job (afsnit 3, mulighed B).
 - `scripts/migrate.ts`, `scripts/backup.ts`, `scripts/restore.ts`, `scripts/seed.ts`.
 
 ## 5. Beslutninger, der venter

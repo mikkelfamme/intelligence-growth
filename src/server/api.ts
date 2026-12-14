@@ -36,6 +36,7 @@ import { audienceCohorts, audienceExport, audiencesOverlap, compareFollowUp, dow
 import { archivePersonalRecord, commitCustomFieldMigration, createPersonalRecord, patchPersonalRecord, previewCustomFieldMigration, restorePersonalRecord } from "./personalisation";
 import { configureWorkspaceConnection, workspaceConnectionList, workspaceLiveEnabled, workspaceProviderSchema, workspaceSyncRange } from "./workspace-live";
 import { pauseWorkspaceHistory, resumeWorkspaceHistory, startWorkspaceHistory } from "./workspace-history";
+import { triggerJobRunner } from "./job-runner";
 
 const routes:Record<string,string>={actions:"action",budgets:"budget",audiences:"audience",funnel:"campaign",campaigns:"campaign","seo/plans":"seo_plan","seo/pages":"seo_plan","seo/checks":"seo_check","keywords/saved":"keyword",journeys:"journey",reports:"report",connections:"connection",settings:"setting",notes:"daily_note","daily-notes":"daily_note",context:"context",decisions:"decision",evidence:"evidence"};
 const readOnlyKinds=new Set(["report","evidence","decision"]);
@@ -51,10 +52,13 @@ function download(file:{body:string|Uint8Array;mime:string;name:string}) {
   const attachment=file.name.replace(/[^a-zA-Z0-9_.-]/g,"_");
   return new Response(typeof file.body==="string"?file.body:Buffer.from(file.body),{headers:{...linkHeaders(),"Content-Type":file.mime,"Content-Disposition":`attachment; filename="${attachment}"`,"X-Content-Type-Options":"nosniff"}});
 }
-function completed(data:unknown,status=200) {return {data,status};}
+function completed(data:unknown,status=200,warnings:unknown[]=[]) {return {data,status,warnings};}
 type RouteResult=ReturnType<typeof completed>|Response;
-function longJob(kind:JobKind,payload:Fields,key?:string) {
-  return enqueue(kind,reshape(payload),key).then(data=>completed(data,202));
+async function longJob(kind:JobKind,payload:Fields,key?:string) {
+  const data=await enqueue(kind,reshape(payload),key);
+  // Med APP_RUNNER=cloud-run-job starter webtjenesten en kørsel af Cloud Run-jobbet. Ellers gør den lokale worker arbejdet.
+  const runner=await triggerJobRunner();
+  return completed({...data,runner:runner.status},202,runner.message?[{code:`runner_${runner.status}`,message:runner.message}]:[]);
 }
 async function required(kind:string,id:string,options:{includeArchived?:boolean}={}):Promise<RecordData> {
   const record=await get(kind,id);
@@ -375,7 +379,7 @@ export async function apiRequest(request:Request,path:string[]) {
     const timing=serverTiming(started,result);
     const elapsed=performance.now()-started;
     if(elapsed>800) console.info(JSON.stringify({event:"slow_request",request_id:requestId,path:joined,ms:Math.round(elapsed)}));
-    return Response.json({request_id:requestId,data:result,warnings:[],meta},{status:outcome.status,headers:{...linkHeaders(),"Server-Timing":timing}});
+    return Response.json({request_id:requestId,data:result,warnings:outcome.warnings,meta},{status:outcome.status,headers:{...linkHeaders(),"Server-Timing":timing}});
   } catch(error) {
     const typed=error instanceof Error&&["AppError","DomainError","SourceError","KlaviyoError"].includes(error.name);
     const failure=typed?error as AppError & {fieldErrors?:unknown;retryAfterMs?:number}:null;

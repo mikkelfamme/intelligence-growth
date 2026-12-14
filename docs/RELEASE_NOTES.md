@@ -1,5 +1,30 @@
 # Release-noter
 
+## 2.0.11 · Workeren kører én gang dagligt som Cloud Run Job
+
+### Nyt
+- **Once-tilstand i workeren.** `node --import tsx src/server/worker.ts --once` (eller `WORKER_MODE=once`, `pnpm worker:once`) gør følgende: genopretter forladte job, planlægger forfaldne job én gang, behandler begge køer til de er tomme og stopper. Exitkode 0 betyder, at alt er behandlet. Exitkode 1 betyder, at et job fejlede endeligt eller workeren fejlede. Exitkode 2 betyder, at `WORKER_MAX_SECONDS` (standard 3300) blev nået med job tilbage. Den altid kørende tilstand er uændret.
+- **Første fulde synkronisering i bidder.** Hver kilde husker den sammenhængende periode, den har hentet uden fejl (`syncedFrom`, `syncedTo`, `refreshedOn` på forbindelsen). En kørsel henter først de nyeste dage og derefter historikken bagud, 31 dage pr. job, til 400 dage er hentet (`WORKER_SYNC_CHUNK_DAYS`, `WORKER_INITIAL_SYNC_DAYS`). Bidderne holder kilderne under deres loft for API-kald. Når historikken er hentet, henter kørslen kun tilbageblikket én gang om dagen.
+- **Højst én kørsel ad gangen.** Workeren holder en advisory lock i PostgreSQL. En kørsel, der starter, mens en anden kører, stopper straks med exit 0.
+- **Knapper starter Cloud Run-jobbet.** Med `APP_RUNNER=cloud-run-job`, `WORKER_JOB` og `WORKER_JOB_REGION` starter webtjenesten jobbet via Run Admin API (`jobs.run`) med ADC, når en knap har sat et job i kø. Kører workeren allerede, startes intet. Mangler tilladelsen, viser appen en besked, og jobbet venter til den daglige kørsel.
+- **`pnpm queue:status`.** Viser antal, typer, tilstande og datoer for ventende job, aldrig indholdet. Den læser kun. Ventende job kan annulleres med `--cancel-waiting --confirm=<antal>`. Der slettes intet.
+
+### Ændret i once-tilstand
+- Klaviyo-events hentes én gang pr. kørsel i stedet for hvert kvarter. Nye events kan være op til et døgn gamle.
+- Forfaldne gæsterejsetrin (kun med `LIVE_EXTERNAL_ACTIONS=true`) leveres én gang pr. kørsel i stedet for hvert minut. De kan derfor komme op til et døgn senere end planlagt.
+- Backup og vedligeholdelse køres ved hver kørsel i stedet for kl. 02.15. `syncMinute`, `backupMinute` og `eventIntervalMinutes` bruges ikke. Tidspunktet styres af Cloud Scheduler.
+- Kilder, der er synkroniseret før 2.0.11, har ingen `syncedFrom`. Første kørsel henter derfor vinduet én gang igen. Dataene erstattes med samme indhold.
+
+### Afprøvet
+- Unit-tests: planlægningen (første fulde synkronisering af 400 dage i 13 bidder uden overlap, ingen ny hentning ved gentagne kørsler samme dag, tilbageblik næste dag, hul, søndag, events), sammenhængende periode, exitkoder, start af Cloud Run-jobbet med fiktive svar (startet, kører, ved at starte, 403, 404, manglende opsætning, netværksfejl) og køstatus.
+- Integrationstest mod PostgreSQL: `--once` behandler køen og stopper med 0, en tom kø giver 0, en optaget lås giver 0 uden at røre køen, og et fejlet job giver 1. Den eksisterende test af den altid kørende worker består uændret.
+- Ikke afprøvet i Google Cloud: oprettelse af jobbet, Cloud Scheduler, IAM og et rigtigt kald til `jobs.run`.
+
+### Dokumentation
+- `docs/OPERATIONS.md` › Cloud Run Job: kommandoer til jobbet (target `worker`, samme hemmeligheder, Cloud SQL og tjenestekonto), Cloud Scheduler kl. 09.00 Europe/Copenhagen, IAM-roller og køen før første kørsel.
+- `docs/MIGRATION.md` afsnit 3: mulighed B er valgt.
+- `deploy/cloudrun/service.yaml` og `.env.example`: `APP_RUNNER`, `WORKER_JOB`, `WORKER_JOB_REGION` og worker-variablerne.
+
 ## 2.0.10 · BigQuery-fejl kan diagnosticeres
 
 ### Rettet

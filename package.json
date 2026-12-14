@@ -1,6 +1,6 @@
 {
   "name": "intelligence-growth",
-  "version": "2.0.10",
+  "version": "2.0.11",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
@@ -15,6 +15,8 @@
     "dev": "bash scripts/local.sh dev",
     "start": "next start",
     "worker": "tsx src/server/worker.ts",
+    "worker:once": "tsx src/server/worker.ts --once",
+    "queue:status": "tsx scripts/queue-status.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "lint": "eslint",

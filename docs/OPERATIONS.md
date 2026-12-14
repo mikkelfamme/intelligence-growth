@@ -30,6 +30,152 @@ Leverandørfejl med retry-mulighed får begrænsede forsøg med backoff og jitte
 
 Planer bruger forretningsdato og UTC-baseret minut for gentagelsessikker kørsel på tværs af sommertid. Indstillingerne syncMinute, backupMinute og eventIntervalMinutes hører til operations_policy. Kilder har individuelle lookback-indstillinger.
 
+Tabellen gælder den altid kørende worker (`pnpm worker`, lokalt). I once-tilstand (Cloud Run Job, se nedenfor) sker alt én gang pr. kørsel, normalt kl. 09.00:
+
+| Aktivitet | Altid kørende worker | Once-tilstand |
+| --- | --- | --- |
+| Aggregerede kilder | Dagligt fra kl. 09.00 med tilbageblik | Pr. kørsel: manglende dage og historik i bidder, derefter tilbageblik én gang om dagen |
+| Klaviyo-events | Hvert kvarter (`eventIntervalMinutes`) | Én gang pr. kørsel: i går og i dag. Nye events kan være op til et døgn gamle i appen |
+| Forfaldne gæsterejsetrin (`LIVE_EXTERNAL_ACTIONS=true`) | Hvert minut | Én gang pr. kørsel. Et trin kan blive leveret op til et døgn senere end planlagt |
+| Backup og udløbne importer | Dagligt fra kl. 02.15 | Én gang pr. kørsel |
+| Job fra knapper i appen | Inden for få sekunder | Når webtjenesten har startet jobbet (`APP_RUNNER=cloud-run-job`), ellers ved næste daglige kørsel |
+
+`syncMinute`, `backupMinute` og `eventIntervalMinutes` bruges ikke i once-tilstand. Tidspunktet styres af Cloud Scheduler.
+
+## Cloud Run Job (daglig worker)
+
+Workeren kan køre som Cloud Run Job i stedet for som en altid kørende instans (MIGRATION.md afsnit 3, mulighed B). Med `--once` (eller `WORKER_MODE=once`) gør den dette og stopper:
+
+1. Genopretter job, der mistede en tidligere worker.
+2. Planlægger forfaldne job: backup, vedligeholdelse og én synkronisering pr. aktiveret kilde.
+3. Behandler begge køer, til intet kører og intet forfalder inden for to minutter. Når en kilde er færdig med en bid, planlægges den næste.
+4. Afslutter med en exitkode.
+
+| Exitkode | Betydning |
+| --- | --- |
+| 0 | Alt er behandlet. Også når en anden kørsel allerede var i gang (loggen siger `worker_once_busy`). |
+| 1 | Mindst ét job fejlede endeligt, eller workeren kunne ikke starte. Se `job_problem` i loggen og køen i appen. |
+| 2 | `WORKER_MAX_SECONDS` blev nået, før køen var tom. Resten fortsætter ved næste kørsel. |
+
+Kun én kørsel arbejder ad gangen. Workeren holder en lås i PostgreSQL (advisory lock), mens den kører. Starter Cloud Scheduler og en knap i appen hver sin kørsel, stopper den ene straks med exit 0. Kør jobbet med `--tasks=1`.
+
+| Variabel | Standard | Betydning |
+| --- | --- | --- |
+| `WORKER_MODE` | tom | `once` svarer til `--once`. |
+| `WORKER_MAX_SECONDS` | `3300` | Maks. køretid i sekunder (60–86400). Sæt jobbets `--task-timeout` lidt højere. |
+| `WORKER_INITIAL_SYNC_DAYS` | `400` | Hvor mange afsluttede dage den første fulde synkronisering henter pr. kilde (1–1825). |
+| `WORKER_SYNC_CHUNK_DAYS` | `31` | Dage pr. synkroniseringsjob. Gør den mindre, hvis en kilde fejler med »Vælg en kortere periode« eller loft for API-kald. |
+
+### Første fulde synkronisering
+
+Hver kilde husker den sammenhængende periode, den har hentet uden fejl (`syncedFrom`–`syncedTo` på forbindelsen). Ud fra den henter en kørsel kun det, der mangler:
+
+1. Mangler perioden helt, hentes de seneste 31 dage først. Derefter hentes historikken bagud, 31 dage ad gangen, til `WORKER_INITIAL_SYNC_DAYS` dage er hentet. Hver kilde har højst ét synkroniseringsjob ad gangen.
+2. Er der et hul siden sidste kørsel, lukkes det fremad fra dagen efter `syncedTo`.
+3. Ellers hentes kun tilbageblikket én gang om dagen (3 dage, om søndagen 14), så sene rettelser fra kilden kommer med.
+
+Start den første fulde synkronisering manuelt efter deploy: `gcloud run jobs execute growth-worker --region <region> --wait`. Den kan kræve flere kørsler. Exit 2 betyder, at der er mere at hente. Kør kommandoen igen, eller lad den daglige kørsel fortsætte.
+
+Gentagne kørsler henter ikke det samme igen. En periode får jobnøglen `once:<kilde>:<fra>:<til>`, og samme nøgle giver samme job. En gennemført periode køres ikke igen. En fejlet periode prøves igen ved næste kørsel. Dataene er også idempotente: en snapshot med samme indhold genbruges, og datoerne peges om på den.
+
+Kilder, der er synkroniseret med en version før 2.0.11, har ingen `syncedFrom`. Første kørsel henter derfor vinduet én gang igen. En manuel hentning (»Hent valgt periode«) tæller kun med i perioden, når den rører eller overlapper den.
+
+### Køen før første kørsel
+
+Har databasen job fra den lokale app, så se dem før første kørsel. Udfasede jobtyper fejler og giver exit 1. Scriptet viser antal, typer, tilstande og datoer, aldrig jobbenes indhold:
+
+~~~sh
+pnpm queue:status
+~~~
+
+Annullering kræver to flag. Uden `--confirm` viser den kun, hvad der ville ske. Kørende job berøres ikke. Intet slettes: jobbene får tilstanden `cancelled` og kan genstartes i appen.
+
+~~~sh
+pnpm queue:status --cancel-waiting --kind=sync
+pnpm queue:status --cancel-waiting --kind=sync --confirm=<antal fra forrige kommando>
+~~~
+
+Mod Cloud SQL køres scriptet fra worker-imaget gennem Cloud SQL Auth Proxy, på samme måde som migrationen i MIGRATION.md trin 1: `docker run --rm --network host -e APP_MODE=production -e DATABASE_URL=… --entrypoint node <worker-image> --import tsx scripts/queue-status.ts`.
+
+### Opret jobbet
+
+Byg og gem worker-imaget (Dockerfile-målet `worker`, det indeholder `pg_dump` til backup):
+
+~~~sh
+docker build --target worker -t <region>-docker.pkg.dev/<projekt>/growth/worker:2.0.11 .
+docker push <region>-docker.pkg.dev/<projekt>/growth/worker:2.0.11
+~~~
+
+Jobbet skal have de samme hemmeligheder, den samme Cloud SQL-instans og den samme tjenestekonto som webtjenesten. Følgende laver en fil med tjenestens almindelige miljøvariabler og en liste over dens hemmeligheder. Login- og runner-variablerne udelades, fordi workeren ikke bruger dem. Filen indeholder ikke hemmelighedernes værdier, kun deres navne:
+
+~~~sh
+gcloud run services describe <tjeneste> --region <region> --format=json | python3 -c '
+import json, sys
+c = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0]
+skip = {"APP_RUNNER", "WORKER_JOB", "WORKER_JOB_REGION", "WORKER_JOB_PROJECT", "AUTH_MODE", "IAP_AUDIENCE", "IAP_ALLOWED_DOMAIN", "IAP_ALLOWED_EMAILS", "WORKSPACE_USERS"}
+plain = {e["name"]: e.get("value", "") for e in c.get("env", []) if "valueFrom" not in e and e["name"] not in skip}
+secrets = [e["name"] + "=" + e["valueFrom"]["secretKeyRef"]["name"] + ":" + e["valueFrom"]["secretKeyRef"].get("key", "latest") for e in c.get("env", []) if "valueFrom" in e]
+open("worker-env.yaml", "w").write("".join(f"{k}: {json.dumps(v)}\n" for k, v in plain.items()))
+open("worker-secrets.txt", "w").write(",".join(secrets))
+print("Variabler:", sorted(plain)); print("Hemmeligheder:", [s.split("=")[0] for s in secrets])'
+~~~
+
+~~~sh
+gcloud run jobs create growth-worker --region <region> \
+  --image <region>-docker.pkg.dev/<projekt>/growth/worker:2.0.11 --args=--once \
+  --service-account <growth-web-konto> --set-cloudsql-instances <projekt>:<region>:<instans> \
+  --tasks 1 --max-retries 0 --task-timeout 3600 --cpu 1 --memory 1Gi \
+  --env-vars-file worker-env.yaml --set-secrets "$(cat worker-secrets.txt)"
+~~~
+
+En ny version deployes med `gcloud run jobs update growth-worker --region <region> --image …`. Slet `worker-env.yaml` og `worker-secrets.txt` bagefter.
+
+Backup i jobbet: Containerens disk forsvinder efter kørslen. Sæt derfor kun `BACKUP_DESTINATION` og `BACKUP_ENCRYPTION_KEY`, hvis destinationen er et monteret volumen (fx en Cloud Storage-bucket med `--add-volume`). Ellers står backuppen i Cloud SQL's egne automatiske sikkerhedskopier.
+
+### Cloud Scheduler kl. 09.00
+
+~~~sh
+gcloud scheduler jobs create http growth-worker-daily --location <region> \
+  --schedule "0 9 * * *" --time-zone "Europe/Copenhagen" \
+  --uri "https://run.googleapis.com/v2/projects/<projekt>/locations/<region>/jobs/growth-worker:run" \
+  --http-method POST \
+  --oauth-service-account-email <scheduler-konto> \
+  --oauth-token-scope "https://www.googleapis.com/auth/cloud-platform"
+~~~
+
+Tidszonen `Europe/Copenhagen` følger sommer- og vintertid. Afprøv med `gcloud scheduler jobs run growth-worker-daily --location <region>`.
+
+### Knapper i appen starter jobbet
+
+Med `APP_RUNNER=cloud-run-job`, `WORKER_JOB=growth-worker` og `WORKER_JOB_REGION=<region>` på webtjenesten virker knapperne sådan: »Hent valgt periode«, synkronisering, eksport og backup sætter først jobbet i kø. Derefter starter webtjenesten en kørsel af Cloud Run-jobbet via Run Admin API (`jobs.run`) med tjenestekontoens ADC. Projektet læses fra metadata-serveren. `WORKER_JOB_PROJECT` er kun nødvendig, hvis jobbet ligger i et andet projekt.
+
+- Kører workeren allerede, startes ingen ny kørsel. Den kørende finder også det nye job.
+- En netop startet kørsel, der endnu ikke har taget låsen, startes ikke igen inden for 90 sekunder.
+- Mangler tilladelsen, får appen beskeden »Jobbet er sat i kø og venter til den daglige kørsel. Webtjenesten har ikke tilladelse til at starte Cloud Run-jobbet (run.jobs.run) …«. Jobbet bliver i køen og behandles kl. 09.00. Loggen har `"event":"job_runner_trigger","status":"permission_denied"`.
+- Uden `APP_RUNNER` startes intet. Lokalt gør den altid kørende worker arbejdet.
+
+Modelkørsler er udfaset (`model_fit` m.fl.) og har ingen knap i 2.0.11.
+
+### IAM-roller
+
+En administrator giver rollerne. Appen giver ikke selv roller.
+
+| Konto | Rolle | Hvor | Hvorfor |
+| --- | --- | --- | --- |
+| Scheduler-kontoen (fx `growth-scheduler`, en særskilt tjenestekonto) | Cloud Run Invoker (`roles/run.invoker`) | Kun på jobbet `growth-worker` | Starte jobbet kl. 09.00 (`run.jobs.run`) |
+| `growth-web` (webtjenesten) | Cloud Run Jobs Executor (`roles/run.jobsExecutor`) | Kun på jobbet `growth-worker` | Starte jobbet fra knapperne (`run.jobs.run`). Rollen er snævrere end Cloud Run Developer, som også kan ændre og slette job |
+| `growth-web` som jobbets runtime-identitet | Cloud SQL Client, Secret Manager Secret Accessor på hemmelighederne, BigQuery Data Viewer og Job User | Som for webtjenesten | Har kontoen dem allerede til webtjenesten, skal intet tilføjes |
+| Den person, der opretter jobbet og planen | Cloud Run Developer, Service Account User på `growth-web` og Cloud Scheduler Admin | Projektet / tjenestekontoen | Oprette og opdatere jobbet med `growth-web` som identitet og oprette planen |
+
+~~~sh
+gcloud run jobs add-iam-policy-binding growth-worker --region <region> --member serviceAccount:<scheduler-konto> --role roles/run.invoker
+gcloud run jobs add-iam-policy-binding growth-worker --region <region> --member serviceAccount:<growth-web-konto> --role roles/run.jobsExecutor
+~~~
+
+Rollerne er givet på jobbet, ikke på projektet. Kontoerne kan derfor ikke starte andre job.
+
+*Kontrol:* Cloud Run › Jobs › `growth-worker` › *Kørsler* viser én kørsel kl. 09.00 med status *Gennemført*. Loggen har `worker_once_finished` med antal gennemførte og fejlede job. Start et job fra appen, fx en synkronisering eller en eksport. Der starter en ny kørsel inden for få sekunder, og jobbet får status *Gennemført*.
+
 ## Ressourcer og opbevaring
 
 BigQuery har loft pr. forespørgsel, tørkørsel og atomisk reservation af daglige bytes. Providerfrekvens og AI-token- og prislofter konfigureres særskilt. Modelkøen bruger en separat samtidighedsgrænse.
