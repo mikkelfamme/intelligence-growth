@@ -1,5 +1,26 @@
 # Release-noter
 
+## 2.0.10 · BigQuery-fejl kan diagnosticeres
+
+### Rettet
+- **BigQuery-svar uden job-id eller kolonner.** BigQuery v2 må svare med et tomt `jobReference.jobId`, når der ikke oprettes et job, fx ved tørkørsler og kortkørende forespørgsler. Den låste kontrakt afviste det før med »Kildens svar matcher ikke den låste kontrakt for BigQuery.results«. Et tomt job-id godtages nu og betyder »intet job«. `schema.fields` må også mangle, så længe jobbet ikke er færdigt. Et færdigt svar uden kolonner afvises stadig, nu som `BigQuery.schema`.
+- Reelle kontraktbrud afvises fortsat: rækker, der ikke er lister, tal i stedet for tekst, ukendte kolonnetyper og manglende kolonner.
+
+### Nyt
+- **Diagnose af kontraktbrud.** Hver afvisning i BigQuery-integrationen logger `source_contract_violation` med kontrakten, trinnet (`dry_run`, `query`, `poll`, `page`, `table_metadata`), op til 10 afvigelser (sti, fejlkode, forventet og faktisk type), svarets feltnavne og `jobReference`/`jobComplete`. Værdier og rækker logges aldrig. Den første afvigelse står også i fejlbeskeden i appen, fx »Afvigelse: rows.0.f: invalid_type (forventet array, fik object)«.
+- `deploy/cloudrun/service.yaml` har nu BigQuery-variablerne for datakilden (`BIGQUERY_*`) og historikken (`WORKSPACE_BIGQUERY_*`).
+
+### Datodækning
+»Seneste datodækning« viser de datoer, appen har importeret ved gennemførte synkroniseringer. Det er ikke det, der findes i BigQuery. En mislykket kørsel ændrer ikke dækningen. Står der kun én dag, fx 10.09.2025–10.09.2025, er det en tidligere vellykket import af én dag. Alle kørsler siden er fejlet på kontrakten. Dækningen opdateres ved første gennemførte synkronisering efter opdateringen.
+
+### Afprøvet
+- Unit-tests med opdigtede svar, der har samme opbygning som BigQuery v2: tørkørsel uden job-id og med tomt job-id, svar med `queryId`, `totalSlotMs`, `cacheHit` og `location`, polling, et tomt `pageToken` samt afvisning med logning uden værdier.
+- Kontrakten er afstemt mod BigQuerys discovery-dokument og mod svarformer fra rigtige skrivebeskyttede forespørgsler og tørkørsler.
+- Ikke liveverificeret: den præcise afvigelse i det svar, der fejlede hos jer. Første synkronisering efter opdateringen viser den i fejlbeskeden og i loggen, hvis den stadig findes.
+
+### Dokumentation
+- `docs/OPERATIONS.md` › BigQuery i Cloud Run: variabler, IAM-roller til tjenestekontoen og hvor diagnoseloggen findes.
+
 ## 2.0.9 · Ingen organisationsdata i repoet
 
 ### Nyt

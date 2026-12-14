@@ -6,7 +6,8 @@ import { requestJson } from "./http";
 import {
   BIGQUERY_SEARCH_ROWS_PER_RUN, GOOGLE_ADS_B2C_ACCOUNT, GOOGLE_ADS_B2C_ACTION_SOURCE, GOOGLE_ADS_B2C_CONVERSION_ACTIONS,
   SourceError, currencyCode, dateCount, emptySourceFacts, enumerateDays, failUnconfigured, normalizeCount,
-  normalizeDecimal, normalizePlatformObservation, nowIso, parseSourceDate, requiredString, schemaError, sourceFingerprint,
+  normalizeDecimal, normalizePlatformObservation, nowIso, parseSourceDate, requiredString, sourceFingerprint,
+  contractIssues, contractViolation, valueType,
   stableKey, type BigQueryAvailability, type BigQueryAvailabilityEntry, type BigQueryMapping, type SourceAttributionRow, type SourceConfig,
   type MappingCoverage, type SourceFacts, type SourceMediaRow, type SourceRange, type SourceRuntime,
 } from "./source-contract";
@@ -93,18 +94,44 @@ const tableSchema = z.object({
   view: z.object({ query: z.string() }).optional(),
 });
 const queryErrorSchema = z.object({ error: z.object({ errors: z.array(z.object({ reason: z.string() })) }) });
+// Kontrakten følger BigQuery v2 QueryResponse/GetQueryResultsResponse (discovery-dokumentet).
+// Ukendte felter (kind, queryId, cacheHit, totalSlotMs, creationTime …) ignoreres.
 const jobSchema = z.object({
-  // Dry runs include a project and location in jobReference before a job exists.
-  jobReference: z.object({ jobId: z.string().min(1).optional(), location: z.string().optional() }).optional(),
+  // Dry runs og forespørgsler uden job (JOB_CREATION_OPTIONAL) har et jobReference uden job-id,
+  // eller med et tomt job-id. Begge betyder »intet job at hente resultater fra«.
+  jobReference: z.object({
+    jobId: z.string().optional().transform(value => value || undefined),
+    location: z.string().optional(),
+  }).optional(),
   jobComplete: z.boolean().optional(),
   errors: z.array(z.unknown()).optional(),
   totalBytesProcessed: z.string().optional(),
   totalBytesBilled: z.unknown().optional(),
-  schema: columns.optional(),
+  // TableSchema.fields er valgfrit i API'et. loadQuery kræver felter, før rækker læses.
+  schema: z.object({ fields: z.array(columnSchema).optional() }).optional(),
   pageToken: z.string().optional(),
   rows: z.array(z.object({ f: z.array(z.object({ v: z.unknown() })) })).optional(),
   totalRows: z.string().optional(),
 });
+
+/** Kontraktbrud fra BigQuery: logges med struktur (stier, typer, job-reference), aldrig værdier eller rækker. */
+function violation(contract: string, details: Parameters<typeof contractViolation>[2] = {}) {
+  return contractViolation("bigquery", contract, details);
+}
+
+function responseShape(input: unknown) {
+  const object = input !== null && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : undefined;
+  const reference = object?.jobReference !== null && typeof object?.jobReference === "object" ? object.jobReference as Record<string, unknown> : undefined;
+  return {
+    received: valueType(input),
+    keys: object ? Object.keys(object).sort() : [],
+    jobReference: reference ? {
+      jobId: typeof reference.jobId === "string" ? reference.jobId || "(tom)" : valueType(reference.jobId),
+      location: typeof reference.location === "string" ? reference.location : valueType(reference.location),
+    } : valueType(object?.jobReference),
+    jobComplete: object ? (typeof object.jobComplete === "boolean" ? object.jobComplete : valueType(object.jobComplete)) : "undefined",
+  };
+}
 
 function extractFields(schema: z.infer<typeof columns>, role: MappingRole, metadata = false) {
   const actual = new Map(schema.fields.map((column) => [column.name, column.type.toUpperCase()]));
@@ -113,7 +140,9 @@ function extractFields(schema: z.infer<typeof columns>, role: MappingRole, metad
       : fieldTypes[role];
   for (const [name, types] of Object.entries(fields)) {
     const type = actual.get(name);
-    if (!type || !types.includes(type)) throw schemaError(`${role}.${name}`);
+    if (!type || !types.includes(type)) {
+      throw violation(`${role}.${name}`, { issues: [{ path: name, code: type ? "invalid_type" : "missing_column", expected: types.join("|"), received: type ?? "mangler" }] });
+    }
   }
 }
 
@@ -195,7 +224,9 @@ async function inspectTables(client: Client, options: ReturnType<typeof queryOpt
     });
     if (unavailable[table]) continue;
     const parsed = tableSchema.safeParse(candidate);
-    if (!parsed.success) throw schemaError(`BigQuery.${table}`);
+    if (!parsed.success) {
+      throw violation(`BigQuery.${table}`, { step: "table_metadata", table, issues: contractIssues(parsed.error.issues, candidate), ...responseShape(candidate) });
+    }
     const metadata = parsed.data;
     if (metadata.location && metadata.location.toLowerCase() !== options.region.toLowerCase()) {
       throw new SourceError("source_region_mismatch", "BigQuery-kildens faktiske region afviger fra den valgte.", 422);
@@ -205,7 +236,9 @@ async function inspectTables(client: Client, options: ReturnType<typeof queryOpt
       fields: [...metadata.schema.fields].sort((a, b) => a.name.localeCompare(b.name)),
       view: metadata.view?.query,
     });
-    if (expectedFingerprint && expectedFingerprint !== fingerprint) throw schemaError(`${table}.fingerprint`);
+    if (expectedFingerprint && expectedFingerprint !== fingerprint) {
+      throw violation(`${table}.fingerprint`, { step: "table_metadata", table, expectedFingerprint, fingerprint, columns: metadata.schema.fields.map(({ name, type }) => `${name}:${type}`) });
+    }
     tables[table] = { fingerprint, fields: metadata.schema.fields, modifiedAt: metadata.lastModifiedTime };
   }
   return { tables, unavailable };
@@ -322,9 +355,11 @@ function queryInput(
   };
 }
 
-function parseJob(input: unknown) {
+function parseJob(input: unknown, step: "dry_run" | "query" | "poll" | "page") {
   const parsed = jobSchema.safeParse(input);
-  if (!parsed.success) throw schemaError("BigQuery.results");
+  if (!parsed.success) {
+    throw violation("BigQuery.results", { step, issues: contractIssues(parsed.error.issues, input), ...responseShape(input) });
+  }
   if (parsed.data.errors?.length) {
     throw new SourceError("incomplete_source", "BigQuery meldte en fejl i forespørgslen. Det gyldige snapshot er bevaret.", 502);
   }
@@ -349,7 +384,9 @@ function recordRows(
   columnsList: z.infer<typeof columns>["fields"],
 ) {
   return (result.rows ?? []).map(({ f }) => {
-    if (f.length !== columnsList.length) throw schemaError("BigQuery.row");
+    if (f.length !== columnsList.length) {
+      throw violation("BigQuery.row", { issues: [{ path: "rows.f", code: "column_count", expected: String(columnsList.length), received: String(f.length) }] });
+    }
     return Object.fromEntries(columnsList.map((column, index) => [column.name, f[index].v]));
   });
 }
@@ -364,16 +401,16 @@ async function loadQuery(
   validateSchema: (schema: z.infer<typeof columns>) => void,
 ) {
   const path = `/projects/${options.project}/queries`;
-  const dryRun = parseJob(await client.send(path, { ...input, dryRun: true }));
+  const dryRun = parseJob(await client.send(path, { ...input, dryRun: true }), "dry_run");
   const estimated = dryRun.totalBytesProcessed ? Number(dryRun.totalBytesProcessed) : null;
   if (estimated === null || !Number.isSafeInteger(estimated) || estimated < 0) {
-    throw schemaError("BigQuery.totalBytesProcessed");
+    throw violation("BigQuery.totalBytesProcessed", { step: "dry_run", issues: [{ path: "totalBytesProcessed", code: dryRun.totalBytesProcessed === undefined ? "missing" : "invalid_format", expected: "heltal som tekst", received: valueType(dryRun.totalBytesProcessed) }] });
   }
   if (estimated > cap) throw new SourceError("query_budget_reached", "BigQuery dry run overskred loftet pr. forespørgsel.", 429);
   if (!runtime.reserveBigQueryBytes) return failUnconfigured("BigQuery kræver et vedvarende budgetregister til byteforbrug.");
   const settle = await runtime.reserveBigQueryBytes(cap, dailyLimit);
 
-  let job = parseJob(await client.send(path, input));
+  let job = parseJob(await client.send(path, input), "query");
   const billed = job.totalBytesBilled;
   if (settle && job.jobComplete === true && typeof billed === "string" && /^\d+$/.test(billed)) {
     const bytes = Number(billed);
@@ -386,12 +423,16 @@ async function loadQuery(
     ? `${path}/${encodeURIComponent(ref.jobId)}?location=${encodeURIComponent(ref.location ?? options.region)}&maxResults=${input.maxResults}&timeoutMs=5000`
     : null;
   for (let poll = 0; job.jobComplete === false && poll < 15 && resultPath; poll += 1) {
-    job = parseJob(await client.send(resultPath));
+    job = parseJob(await client.send(resultPath), "poll");
   }
-  if (job.jobComplete !== true || !job.schema) {
+  if (job.jobComplete !== true) {
     throw new SourceError("incomplete_source", "BigQuery-jobbet leverede ikke et komplet svar.", 502, true);
   }
-  const schema = job.schema;
+  // Et færdigt job skal beskrive sine kolonner. Uden dem kan rækkerne ikke læses sikkert.
+  if (!job.schema?.fields?.length) {
+    throw violation("BigQuery.schema", { step: "query", issues: [{ path: "schema.fields", code: job.schema ? "too_small" : "missing", expected: "array med mindst én kolonne", received: job.schema ? valueType(job.schema.fields) : "undefined" }], jobComplete: job.jobComplete, jobReference: { jobId: job.jobReference?.jobId ? "sat" : "mangler" } });
+  }
+  const schema = { fields: job.schema.fields };
   validateSchema(schema);
   const selectedColumns = schema.fields;
   const rows: DataRow[] = recordRows(job, selectedColumns);
@@ -405,9 +446,11 @@ async function loadQuery(
       throw new SourceError("incomplete_source", "BigQuery returnerede ufuldstændig paginering.", 502, true);
     }
     pageTokens.add(job.pageToken);
-    job = parseJob(await client.send(`${resultPath}&pageToken=${encodeURIComponent(job.pageToken)}`));
+    job = parseJob(await client.send(`${resultPath}&pageToken=${encodeURIComponent(job.pageToken)}`), "page");
     if (job.jobComplete !== true) throw new SourceError("incomplete_source", "En BigQuery-side er ufuldstændig.", 502, true);
-    if (job.schema && JSON.stringify(job.schema.fields) !== JSON.stringify(selectedColumns)) throw schemaError("BigQuery.page_schema");
+    if (job.schema?.fields && JSON.stringify(job.schema.fields) !== JSON.stringify(selectedColumns)) {
+      throw violation("BigQuery.page_schema", { step: "page", columns: selectedColumns.map(({ name, type }) => `${name}:${type}`), pageColumns: job.schema.fields.map(({ name, type }) => `${name}:${type}`) });
+    }
     rows.push(...recordRows(job, selectedColumns));
     if (rows.length > maxRows) throw new SourceError("source_response_limit", "Afgræns BigQuery-perioden og kør igen.", 413);
   }
@@ -420,7 +463,7 @@ async function loadQuery(
 function validateBoundsSchema(schema: z.infer<typeof columns>) {
   const fields = new Map(schema.fields.map(({ name, type }) => [name, type.toUpperCase()]));
   if (schema.fields.length !== 2 || fields.get("first_date") !== "DATE" || fields.get("last_date") !== "DATE") {
-    throw schemaError("BigQuery.coverage");
+    throw violation("BigQuery.coverage", { step: "bounds_schema", columns: schema.fields.map(({ name, type }) => `${name}:${type}`), issues: [{ path: "schema.fields", code: "unexpected_columns", expected: "first_date:DATE,last_date:DATE" }] });
   }
 }
 
@@ -456,7 +499,7 @@ async function findMappingBounds(loadBounds: (range: SourceRange) => Promise<Big
   const to = await findEdge(fullRange, "to");
   if (from && to && from <= to) return { from, to, status: "available" };
   if (!from && !to) return { from: null, to: null, status: "empty" };
-  throw schemaError("BigQuery.coverage");
+  throw violation("BigQuery.coverage", { step: "bounds_search", issues: [{ path: "first_date/last_date", code: "inconsistent_edges", received: `${from ? "dato" : "ingen"}/${to ? "dato" : "ingen"}` }] });
 }
 
 export async function discoverBigQueryCoverage(config: SourceConfig, runtime: SourceRuntime): Promise<BigQueryAvailability> {
@@ -474,12 +517,14 @@ export async function discoverBigQueryCoverage(config: SourceConfig, runtime: So
     availability[mapping.table] = await findMappingBounds(async range => {
       const input = queryInput(options, mapping, range, cap, true);
       const rows = await loadQuery(client, options, input, cap, dailyLimit, runtime, validateBoundsSchema);
-      if (rows.length !== 1) throw schemaError("BigQuery.coverage");
+      if (rows.length !== 1) throw violation("BigQuery.coverage", { step: "bounds", table: mapping.table, issues: [{ path: "rows", code: "row_count", expected: "1", received: String(rows.length) }] });
       const [bounds] = rows;
       if (bounds.first_date === null && bounds.last_date === null) return { from: null, to: null, status: "empty" };
       const from = parseSourceDate(bounds.first_date);
       const to = parseSourceDate(bounds.last_date);
-      if (from < range.from || to > range.to || from > to) throw schemaError("BigQuery.coverage");
+      if (from < range.from || to > range.to || from > to) {
+        throw violation("BigQuery.coverage", { step: "bounds", table: mapping.table, issues: [{ path: "first_date/last_date", code: "outside_requested_range" }] });
+      }
       return { from, to, status: "available" };
     }).catch(error => optionalFailure(mapping, error));
   }
@@ -556,13 +601,13 @@ export function mapBigQueryRows(
       const accountId = config.ga4PropertyId ?? "ukendt";
       const [utmSource, utmMedium, utmCampaign] = utmDimensions.map((field) => {
         const value = requiredString(row[field], field);
-        if (!value.trim() || value.trim() === "(not set)") throw schemaError(`ga4_utm.${field}`);
+        if (!value.trim() || value.trim() === "(not set)") throw violation(`ga4_utm.${field}`, { issues: [{ path: field, code: "empty_or_not_set" }] });
         return value;
       });
       const sessions = normalizeCount(row.sessions, "sessions");
       const purchases = normalizeCount(row.transactions, "transactions");
       const webRevenue = normalizeDecimal(row.purchase_revenue_dkk, "purchase_revenue_dkk");
-      if (sessions === null && purchases === null && webRevenue === null) throw schemaError("ga4_utm.metrics");
+      if (sessions === null && purchases === null && webRevenue === null) throw violation("ga4_utm.metrics", { issues: [{ path: "sessions/transactions/purchase_revenue_dkk", code: "all_null" }] });
       key = stableKey("ga4", accountId, date, utmSource, utmMedium, utmCampaign);
       facts.webCampaigns.push({
         source: "ga4", externalId: key, accountId, date, observedAt, sourceTimezone: config.ga4Timezone,
@@ -577,7 +622,7 @@ export function mapBigQueryRows(
       const query = mapping.role === "gsc_query" ? requiredString(row.query, "query") : undefined;
       const page = mapping.role === "gsc_page" ? requiredString(row.url, "url") : undefined;
       if ((query !== undefined && (!query.trim() || query === "(anonymized)")) || (page !== undefined && !page.trim())) {
-        throw schemaError(`${mapping.role}.dimension`);
+        throw violation(`${mapping.role}.dimension`, { issues: [{ path: mapping.role === "gsc_query" ? "query" : "url", code: "empty_or_anonymized" }] });
       }
       const grain = mapping.role === "gsc_query" ? "query" : mapping.role === "gsc_page" ? "page" : "site";
       const impressions = normalizeCount(row.impressions, "impressions");
@@ -601,7 +646,9 @@ export function mapBigQueryRows(
     } else if (mapping.role === "google_b2c_action") {
       const accountId = requiredString(row.account_id, "account_id");
       const conversionAction = b2cActionResources.get(requiredString(row.action, "action"));
-      if (accountId !== GOOGLE_ADS_B2C_ACCOUNT || !conversionAction) throw schemaError("google_b2c_action.scope");
+      if (accountId !== GOOGLE_ADS_B2C_ACCOUNT || !conversionAction) {
+        throw violation("google_b2c_action.scope", { issues: [{ path: accountId !== GOOGLE_ADS_B2C_ACCOUNT ? "account_id" : "action", code: "outside_scope" }] });
+      }
 
       const purchase = conversionAction === GOOGLE_ADS_B2C_CONVERSION_ACTIONS.purchase;
       const count = normalizePlatformObservation(row.conversions, "conversions");
@@ -618,7 +665,7 @@ export function mapBigQueryRows(
     } else {
       const source = mapping.role === "meta_campaign" || row.platform === "Meta" ? "meta" : "google_ads";
       if (mapping.role === "paid_account" && source === "google_ads" && row.platform !== "Google Ads") {
-        throw schemaError("paid_account.platform");
+        throw violation("paid_account.platform", { issues: [{ path: "platform", code: "unknown_platform", expected: "Google Ads|Meta" }] });
       }
       const accountId = source === "meta" && config.metaAccount
         ? config.metaAccount.replace(/^act_/, "")
@@ -685,7 +732,7 @@ export async function syncBigQuery(config: SourceConfig, range: SourceRange, run
       }
       for (const row of rows) {
         const date = parseSourceDate(row.date);
-        if (date < batch.from || date > batch.to) throw schemaError(`${mapping.role}.date_filter`);
+        if (date < batch.from || date > batch.to) throw violation(`${mapping.role}.date_filter`, { table: mapping.table, issues: [{ path: "date", code: "outside_requested_range" }] });
         observedDays.add(date);
       }
       mapBigQueryRows(mapping, rows, config, observedAt, facts);

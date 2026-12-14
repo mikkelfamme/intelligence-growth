@@ -82,6 +82,44 @@ gcloud run services update <tjeneste> --region <region> --update-secrets IAP_ALL
 
 *Kontrol:* Åbn appen via IAP. Menuen viser dit navn fra `WORKSPACE_USERS`. Under Indstillinger › Kampagner står de konfigurerede Google Ads-konti. En fejl i en af listerne får appen til at melde manglende opsætning med variablens navn og kontoens nummer i listen; Cloud Run-loggen har samme besked (`workspace_config_invalid` for kontolisten).
 
+## BigQuery i Cloud Run
+
+Appen læser BigQuery to steder, og de har hver sit sæt variabler. Sæt begge på tjenesten med de samme værdier. Skabelonen i `deploy/cloudrun/service.yaml` har dem med pladsholderne `${BIGQUERY_PROJECT}`, `${BIGQUERY_DATASET}` og `${BIGQUERY_REGION}`.
+
+| Variabel | Eksempel | Bruges af |
+| --- | --- | --- |
+| `BIGQUERY_PROJECT_ID` | `akvariet-data` | Datakilden BigQuery (Datakilder › BigQuery). Projektet med datasættet. Forespørgslerne kører også her. |
+| `BIGQUERY_DATASET` | `marketing_mart` | Datakilden. Med værdien `marketing_mart` læses de faste mart-views. |
+| `BIGQUERY_LOCATION` | `EU` | Datakilden. Skal være datasættets placering (BigQuery › datasættet › *Detaljer* › *Dataplacering*). Forkert placering giver »not found«. |
+| `BIGQUERY_MAX_BYTES_PER_QUERY` | `104857600` | Datakilden. Loft pr. forespørgsel i bytes (100 MB). Uden loft synkroniseres der ikke. |
+| `BIGQUERY_DAILY_BYTES_LIMIT` | `2147483648` | Datakilden. Dagligt loft i bytes (2 GB). |
+| `BIGQUERY_USE_ADC` | `true` | Datakilden. Bruger tjenestekontoen som identitet. Ingen nøglefil. |
+| `WORKSPACE_BIGQUERY_PROJECT` | `akvariet-data` | Historikken til og med i går (`HISTORY_SOURCE=bigquery`). |
+| `WORKSPACE_BIGQUERY_DATASET` | `marketing_mart` | Historikken. |
+| `WORKSPACE_BIGQUERY_REGION` | `EU` | Historikken. Samme placering som ovenfor. |
+
+Den lokale app (`GROWTH_WORKSPACE_LIVE_SOURCES=true`) bruger kun `WORKSPACE_BIGQUERY_*` og din egen Google-login. Lofterne er her faste: 100 MB pr. forespørgsel og 2 GB pr. dag.
+
+**IAM-roller til tjenestekontoen `growth-web`.** Appen læser kun og skriver aldrig til BigQuery. Disse roller skal en administrator give. Appen giver ikke selv roller.
+
+| Rolle | Hvor | Hvorfor |
+| --- | --- | --- |
+| BigQuery Data Viewer (`roles/bigquery.dataViewer`) | På datasættet, fx `marketing_mart`. Er views i datasættet bygget på tabeller i andre datasæt, så også på dem, eller gør views til *autoriserede views*. | Læse tabelbeskrivelser og rækker. |
+| BigQuery Job User (`roles/bigquery.jobUser`) | På projektet i `BIGQUERY_PROJECT_ID` | Køre forespørgsler og tørkørsler. Forespørgsler faktureres til dette projekt. |
+
+BigQuery Read Session User er ikke nødvendig, fordi appen bruger REST-API'et, ikke Storage Read API. Har tjenestekontoen ikke Job User, svarer BigQuery 403 `bigquery.jobs.create`. Mangler Data Viewer, svarer BigQuery 403 eller 404 på tabellen.
+
+I Cloud Console: BigQuery › Explorer › datasættet › *Del* › *Tilføj principal* › tjenestekontoens e-mail › rollen *BigQuery Data Viewer*. Projektrollen: IAM og administration › IAM › *Giv adgang* › samme e-mail › *BigQuery Job User*. Med gcloud (kun for en administrator):
+
+~~~sh
+gcloud projects add-iam-policy-binding <projekt> --member serviceAccount:<growth-web-konto> --role roles/bigquery.jobUser
+bq add-iam-policy-binding --member serviceAccount:<growth-web-konto> --role roles/bigquery.dataViewer <projekt>:<datasæt>
+~~~
+
+**Når BigQuery svarer uventet.** Afviger et svar fra den låste kontrakt, står afvigelsen i fejlbeskeden i appen, fx »Afvigelse: rows.0.f: invalid_type (forventet array, fik object)«. Cloud Run-loggen (eller konsollen lokalt) har en linje med `"event":"source_contract_violation"`. Linjen har kontrakten, trinnet (`dry_run`, `query`, `poll`, `page`, `table_metadata`), stier, fejlkoder, forventede og faktiske typer, navnene på svarets felter og `jobReference`/`jobComplete`. Den har aldrig værdier eller rækker. Find den i Cloud Console › Logging › Logs Explorer med `jsonPayload.event="source_contract_violation"` eller `textPayload:"source_contract_violation"`.
+
+*Kontrol:* Datakilder › BigQuery › *Synkronisér*. Seneste kørsel er gennemført, og »Seneste datodækning« viser den periode, der blev importeret.
+
 ## Kontrol af følsomme oplysninger
 
 `pnpm check:private` fejler, hvis repoet indeholder termer fra den lokale denylist eller noget, der ligner rigtige e-mailadresser, konto-id'er, projektnumre, Cloud Run-adresser eller domæner.

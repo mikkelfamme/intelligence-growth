@@ -284,8 +284,43 @@ export function currencyCode(input: unknown): string | undefined {
   return input;
 }
 
-export function schemaError(field: string) {
-  return new SourceError("schema_changed", `Kildens svar matcher ikke den låste kontrakt for ${field}.`, 502);
+/**
+ * `detail` beskriver afvigelsen med feltsti og type, fx "jobReference.jobId: too_small".
+ * Den må aldrig indeholde værdier eller rækker fra kilden.
+ */
+export function schemaError(field: string, detail?: string) {
+  return new SourceError("schema_changed", `Kildens svar matcher ikke den låste kontrakt for ${field}.${detail ? ` Afvigelse: ${detail}.` : ""}`, 502);
+}
+
+export type ContractIssue = { path: string; code: string; expected?: string; received?: string };
+
+/** Typen af en værdi uden selve værdien. */
+export function valueType(value: unknown) {
+  return value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+}
+
+/** Zod-afvigelser som sti, kode, forventet og modtaget type. Værdier medtages aldrig. */
+export function contractIssues(issues: readonly { path: readonly PropertyKey[]; code: string; expected?: unknown }[], input: unknown): ContractIssue[] {
+  return issues.slice(0, 10).map(issue => {
+    let current: unknown = input;
+    for (const key of issue.path) current = current !== null && typeof current === "object" ? (current as Record<PropertyKey, unknown>)[key] : undefined;
+    return {
+      path: issue.path.map(String).join(".") || "(rod)",
+      code: issue.code,
+      ...(typeof issue.expected === "string" ? { expected: issue.expected } : {}),
+      received: valueType(current),
+    };
+  });
+}
+
+/**
+ * Logger et kontraktbrud til driftsloggen (kun struktur, aldrig værdier) og returnerer fejlen.
+ * Fejlbeskeden får den første afvigelse med, så den kan ses direkte i appen.
+ */
+export function contractViolation(source: string, contract: string, details: { issues?: ContractIssue[]; [key: string]: unknown } = {}) {
+  const first = details.issues?.[0];
+  console.warn(JSON.stringify({ event: "source_contract_violation", source, contract, ...details }));
+  return schemaError(contract, first ? `${first.path}: ${first.code}${first.expected ? ` (forventet ${first.expected}, fik ${first.received})` : ""}` : undefined);
 }
 
 export function runtimeMode(runtime: SourceRuntime) {

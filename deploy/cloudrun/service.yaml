@@ -13,6 +13,9 @@
 #   ${WORKSPACE_GOOGLE_ADS_ACCOUNTS} Google Ads-konti: id:navn:rolle, kommasepareret, fx 111-111-1111:Billetter:primary
 #   ${CLOUD_SQL}          <projekt>:<region>:<instans> for appens tilstandsdatabase
 #   ${APP_BASE_URL}       adressen brugerne åbner, fx https://growth.akvarium.example/
+#   ${BIGQUERY_PROJECT}   GCP-projektet med marketingmartet, fx akvariet-data
+#   ${BIGQUERY_DATASET}   datasættet med views, fx marketing_mart
+#   ${BIGQUERY_REGION}    datasættets placering, fx EU (skal matche datasættet)
 #
 # Byg imaget med `docker build --target web`. Dockerfilens sidste mål er workeren.
 # DATABASE_URL med Cloud SQL-socket: postgresql://<bruger>:<kode>@localhost/<db>?host=/cloudsql/<projekt>:<region>:<instans>
@@ -64,6 +67,16 @@ spec:
             - { name: LIVE_SOURCES, value: "ga4,google_ads,meta" }
             - { name: GA4_USE_ADC, value: "true" }
             - { name: BIGQUERY_USE_ADC, value: "true" }
+            # Datakilden BigQuery (Datakilder › BigQuery). Se docs/OPERATIONS.md › BigQuery.
+            - { name: BIGQUERY_PROJECT_ID, value: "${BIGQUERY_PROJECT}" }
+            - { name: BIGQUERY_DATASET, value: "${BIGQUERY_DATASET}" }
+            - { name: BIGQUERY_LOCATION, value: "${BIGQUERY_REGION}" }
+            - { name: BIGQUERY_MAX_BYTES_PER_QUERY, value: "104857600" }   # 100 MB
+            - { name: BIGQUERY_DAILY_BYTES_LIMIT, value: "2147483648" }    # 2 GB
+            # Historik til og med i går (HISTORY_SOURCE=bigquery).
+            - { name: WORKSPACE_BIGQUERY_PROJECT, value: "${BIGQUERY_PROJECT}" }
+            - { name: WORKSPACE_BIGQUERY_DATASET, value: "${BIGQUERY_DATASET}" }
+            - { name: WORKSPACE_BIGQUERY_REGION, value: "${BIGQUERY_REGION}" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: growth-database-url, key: latest } }
             - name: APP_ENCRYPTION_KEY
