@@ -18,7 +18,7 @@ import {
   syncSource, verifySource, type SourceConfig, type SourceRange, type SourceRuntime, type SourceVerification,
 } from "../integrations/sources";
 import { AppError, appAsOf, localDay } from "./contracts";
-import { mergeSynced } from "./once-plan";
+import { mergeCoverage, mergeSynced } from "./once-plan";
 import { reserveKlaviyoRequest, runKlaviyoSync, runKlaviyoVerification } from "./journey-service";
 import { localQuotaDates, numericSetting, reserveBigQueryBytes, reserveQuota } from "./quota";
 import {
@@ -270,8 +270,9 @@ export async function runSourceSync(row: RecordData, inputRange: SourceRange, mo
       const fields = {
         status, lastAttempt: observedAt, lastSuccess: result.coveredTo ? observedAt : latest.data.lastSuccess ?? null,
         source: result.source, liveVerified: result.liveVerified,
-        lastErrorCode: null, errorCode: null, errorMessage: null, coveredFrom: result.coveredFrom ?? latest.data.coveredFrom ?? null,
-        coveredTo: result.coveredTo ?? latest.data.coveredTo ?? null, warnings: result.warnings, missingDates: result.missingDates,
+        lastErrorCode: null, errorCode: null, errorMessage: null,
+        // Historik hentet baglæns må ikke flytte kildens nyeste dato tilbage. Se mergeCoverage.
+        ...mergeCoverage(latest.data, result), warnings: result.warnings, missingDates: result.missingDates,
         coverageByMapping: result.coverageByMapping ?? null,
         watermark: result.watermark ?? null,
         schemaFingerprints: tables ? { ...latest.data.schemaFingerprints as Record<string, string> | undefined, ...result.schemaFingerprints } : result.schemaFingerprints ?? {},

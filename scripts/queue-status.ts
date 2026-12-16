@@ -1,6 +1,6 @@
 import { closeDatabase, connection } from '../src/db/client'
 import { cancelJob, stopBoss } from '../src/server/queue'
-import { cancellationAllowed, formatQueueReport, parseQueueArgs, waitingStates, type QueueRow } from '../src/server/queue-report'
+import { cancellationAllowed, formatQueueReport, parseQueueArgs, readQueueSnapshot } from '../src/server/queue-report'
 
 // Viser køen før første kørsel. Læser kun, medmindre --cancel-waiting og --confirm=<antal> er angivet.
 //   pnpm queue:status
@@ -11,20 +11,11 @@ try {
   const args = parseQueueArgs(process.argv.slice(2))
   const { pool } = await connection()
   const client = await pool.connect()
-  let rows: QueueRow[]
   let ids: string[]
   try {
-    await client.query('begin read only')
-    rows = (await client.query<QueueRow>(`select kind, state, count(*)::int as count, min(created_at)::text as oldest,
-      min(due_at) filter (where state in ('queued','retry_wait'))::text as "nextDue"
-      from growth_job where state = any($1) group by kind, state order by kind, state`, [waitingStates])).rows
-    const totals = (await client.query<{ state: string; count: number }>('select state, count(*)::int as count from growth_job group by state order by state')).rows
-    const boss = (await client.query<{ name: string; state: string; count: number }>(
-      `select name, state::text as state, count(*)::int as count from pgboss.job where state in ('created','retry','active') group by name, state order by name, state`,
-    ).catch(() => ({ rows: [] }))).rows
-    ids = (await client.query<{ id: string }>(`select id from growth_job where state in ('queued','retry_wait') and ($1::text[] is null or kind = any($1)) order by created_at`, [args.kinds])).rows.map(row => row.id)
-    await client.query('commit')
-    console.log(formatQueueReport(rows, totals, boss))
+    const snapshot = await readQueueSnapshot(client, args.kinds)
+    ids = snapshot.ids
+    console.log(formatQueueReport(snapshot.rows, snapshot.totals, snapshot.boss, snapshot.bossAvailable))
   } finally {
     client.release()
   }

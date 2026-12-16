@@ -1,5 +1,23 @@
 # Release-noter
 
+## 2.0.12 · Rettelser efter første drift i Cloud Run
+
+### Rettet
+- **`pnpm queue:status` fejlede, før workeren havde kørt.** Forespørgslen på `pgboss.job` kørte i samme read only-transaktion som resten. Fandtes skemaet `pgboss` ikke endnu, blev transaktionen ugyldig ("current transaction is aborted"). Nu tjekkes tabellen med `to_regclass` først, og rapporten skriver "Ikke oprettet endnu". Læsningen er flyttet til `readQueueSnapshot` i `src/server/queue-report.ts`.
+- **Google Ads-konverteringer pegede på en opdigtet tabel.** Kortlægningen `google_b2c_action` brugte `p_ads_AccountConversionStats_8888888888`. Tabelnavnet bygges nu af `WORKSPACE_GOOGLE_ADS_TRANSFER_CUSTOMER_ID` (overførslens kunde-id, typisk MCC'en) eller den primære konto fra `WORKSPACE_GOOGLE_ADS_ACCOUNTS`. Uden gyldigt id springes tabellen over.
+- **Datakvaliteten viste kilden som forældet under historikhentningen.** En synkronisering af en ældre periode overskrev `coveredTo` og `coveredFrom`. Når historikken blev hentet baglæns, flyttede "til og med" sig derfor tilbage i tiden (fx "373 dage gammel", mens forsiden havde tal fra i går). Nu er `coveredTo` den seneste og `coveredFrom` den tidligste dato, der er hentet (`mergeCoverage`). En allerede forkert dato rettes ved næste daglige hentning. Kildens detaljer viser historikken separat som "Historik hentet tilbage til".
+- **Driftsstatus viste "Worker: offline" med Cloud Run Job.** Med `APP_RUNNER=cloud-run-job` vises jobbets seneste kørsel (tid og exitkode) og næste planlagte kørsel. Uden læseadgang til jobbet vises "Kører som Cloud Run Job" og næste kørsel. Se docs/OPERATIONS.md › IAM-roller.
+
+### Nye miljøvariabler
+- `WORKSPACE_GOOGLE_ADS_TRANSFER_CUSTOMER_ID`: kunde-id i tabelnavnene fra Google Ads-overførslen. Tom = den primære konto.
+- `WORKER_DAILY_TIME`: tidspunktet for den daglige kørsel (standard `09:00`). Bruges kun til visning.
+
+### Ingen migration.
+
+### Afprøvet
+- Unit-tests: køstatus uden og med pg-boss-skemaet og ved fejl (efterligner PostgreSQL's afbrudte transaktion), tabelnavnet for Google Ads-konverteringer, `mergeCoverage` (ældre historikbid, rettelse af forkert dato, manglende dækning), næste daglige kørsel og jobstatus med fiktive svar fra Run Admin API (fejlet, lykkedes uden exitkode, 403, netværksfejl).
+- Ikke afprøvet mod rigtig Cloud Run eller BigQuery.
+
 ## 2.0.11 · Workeren kører én gang dagligt som Cloud Run Job
 
 ### Nyt

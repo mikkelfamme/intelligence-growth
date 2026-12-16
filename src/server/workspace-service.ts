@@ -26,6 +26,7 @@ import { workspaceLiveEnabled } from "./workspace-live";
 import { workspaceCampaignAccounts, workspaceConfig, workspaceConfigError } from "../config/workspace";
 import { displayName } from "../config/users";
 import { initials } from "../domain/data-trust";
+import { workerJobStatus } from "./job-runner";
 
 const routeNames:Record<string,string>={action:"actions",budget:"budget",audience:"audiences",campaign:"campaigns",seo_check:"seo",keyword:"keywords",report:"reports",connection:"connections",setting:"settings"};
 const clean=(data:unknown)=>JSON.parse(JSON.stringify(data)) as Fields;
@@ -232,6 +233,7 @@ export async function systemOverview(email?:string) {
     profile==="workspace" ? listObservedExtracts() : {items:[]},
   ]);
   const heartbeat=resources[0]?.data.heartbeatAt;
+  const workerJob=await workerJobStatus({timeZone:workspaceConfig.timeZone});
   const datedExtracts=observed.items.filter(item=>item.coveredTo);
   const latestByAccount=Map.groupBy(datedExtracts,item=>JSON.stringify([item.source,item.accountId]));
   const latest=[...latestByAccount.values()].map(entries=>({
@@ -247,7 +249,8 @@ export async function systemOverview(email?:string) {
     workspaceLive:profile==="workspace"&&workspaceLiveEnabled(mode),
     demoInstance:mode==="demo"||profile==="workspace"?process.env.APP_DEMO_INSTANCE:undefined,
     asOf:appAsOf(mode),recordedThrough,authenticationConfigured:authenticationConfigured(),web:"working",
-    worker:typeof heartbeat==="string"&&Date.now()-Date.parse(heartbeat)<120_000?"working":"offline",
+    worker:workerJob?"cloud_run_job":typeof heartbeat==="string"&&Date.now()-Date.parse(heartbeat)<120_000?"working":"offline",
+    workerJob,
     workerHeartbeat:heartbeat??null,migration:migration.rows[0]?.filename??null,lastBackup:backups[0]?.data??null,connections,jobs,
     limits:{bigQueryBytes:process.env.BIGQUERY_MAX_BYTES_PER_QUERY||null,bigQueryDailyBytes:process.env.BIGQUERY_DAILY_BYTES_LIMIT||null,aiDailyTokens:process.env.AI_DAILY_LIMIT||24000,aiMonthlyTokens:process.env.AI_MONTHLY_TOKEN_LIMIT||240000,modelJobs:process.env.MAX_CONCURRENT_MODEL_JOBS||1,apiRequestsPerMinute:process.env.EXTERNAL_API_REQUESTS_PER_MINUTE||30}};
 }

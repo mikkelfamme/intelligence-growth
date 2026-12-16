@@ -174,6 +174,14 @@ gcloud run jobs add-iam-policy-binding growth-worker --region <region> --member 
 
 Rollerne er givet på jobbet, ikke på projektet. Kontoerne kan derfor ikke starte andre job.
 
+**Driftsstatus i appen.** Med `APP_RUNNER=cloud-run-job` viser Driftsstatus jobbets seneste kørsel (tid og exitkode) og næste planlagte kørsel i stedet for "Worker: offline". Webtjenesten læser jobbet med `run.jobs.get` og kørslens opgave med `run.tasks.list`. Viser appen kun "Kører som Cloud Run Job" uden seneste kørsel, mangler `growth-web` læseadgang til jobbet. Giv i så fald Cloud Run Viewer (`roles/run.viewer`) på jobbet:
+
+~~~sh
+gcloud run jobs add-iam-policy-binding growth-worker --region <region> --member serviceAccount:<growth-web-konto> --role roles/run.viewer
+~~~
+
+Næste kørsel beregnes ud fra `WORKER_DAILY_TIME` (standard `09:00`) i `WORKSPACE_TIMEZONE`. Ret den, hvis planen i Cloud Scheduler ændres.
+
 *Kontrol:* Cloud Run › Jobs › `growth-worker` › *Kørsler* viser én kørsel kl. 09.00 med status *Gennemført*. Loggen har `worker_once_finished` med antal gennemførte og fejlede job. Start et job fra appen, fx en synkronisering eller en eksport. Der starter en ny kørsel inden for få sekunder, og jobbet får status *Gennemført*.
 
 ## Ressourcer og opbevaring
@@ -265,6 +273,12 @@ bq add-iam-policy-binding --member serviceAccount:<growth-web-konto> --role role
 **Når BigQuery svarer uventet.** Afviger et svar fra den låste kontrakt, står afvigelsen i fejlbeskeden i appen, fx »Afvigelse: rows.0.f: invalid_type (forventet array, fik object)«. Cloud Run-loggen (eller konsollen lokalt) har en linje med `"event":"source_contract_violation"`. Linjen har kontrakten, trinnet (`dry_run`, `query`, `poll`, `page`, `table_metadata`), stier, fejlkoder, forventede og faktiske typer, navnene på svarets felter og `jobReference`/`jobComplete`. Den har aldrig værdier eller rækker. Find den i Cloud Console › Logging › Logs Explorer med `jsonPayload.event="source_contract_violation"` eller `textPayload:"source_contract_violation"`.
 
 *Kontrol:* Datakilder › BigQuery › *Synkronisér*. Seneste kørsel er gennemført, og »Seneste datodækning« viser den periode, der blev importeret.
+
+### Google Ads-konverteringer fra BigQuery
+
+Den valgfri kortlægning `google_b2c_action` læser `google_ads.p_ads_AccountConversionStats_<id>` fra Google Ads-overførslen. Tabellens suffiks er overførslens kunde-id. Kører overførslen fra en managerkonto (MCC), er suffikset MCC'ens id, ikke den primære kontos. Sæt da `WORKSPACE_GOOGLE_ADS_TRANSFER_CUSTOMER_ID` til MCC'ens id. Rækkerne filtreres stadig på den primære konto (`customer_id`). Uden gyldigt id springes tabellen over.
+
+*Kontrol:* `bq ls <projekt>:google_ads | grep AccountConversionStats` viser tabelnavnet. Suffikset skal svare til `WORKSPACE_GOOGLE_ADS_TRANSFER_CUSTOMER_ID` eller, hvis den er tom, til den primære konto.
 
 ## Kontrol af følsomme oplysninger
 

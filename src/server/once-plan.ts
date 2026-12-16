@@ -95,6 +95,20 @@ export function mergeSynced(previous: { syncedFrom?: unknown; syncedTo?: unknown
   return { syncedFrom: earlier(from, doneFrom).toString(), syncedTo: later(to, doneTo).toString() };
 }
 
+/**
+ * Kildens datodækning efter en synkronisering. En hentning af en ældre periode (fx historik i
+ * bidder baglæns) må ikke flytte "til og med" tilbage i tiden: coveredTo er den seneste dato,
+ * der nogensinde er hentet, og coveredFrom den tidligste. Uden ny dækning bevares den gamle.
+ */
+export function mergeCoverage(previous: { coveredFrom?: unknown; coveredTo?: unknown }, result: { coveredFrom?: string | null; coveredTo?: string | null }) {
+  const pick = (a: Temporal.PlainDate | null, b: Temporal.PlainDate | null, choose: (x: Temporal.PlainDate, y: Temporal.PlainDate) => Temporal.PlainDate) =>
+    a && b ? choose(a, b).toString() : (a ?? b)?.toString() ?? null;
+  return {
+    coveredFrom: pick(plainDate(previous.coveredFrom), plainDate(result.coveredFrom), earlier),
+    coveredTo: pick(plainDate(previous.coveredTo), plainDate(result.coveredTo), later),
+  };
+}
+
 /** Jobnøgle for én once-periode. Samme periode samme dag giver samme job og hentes ikke igen. */
 export function onceSyncKey(connectionId: string, period: { from: string; to: string }) {
   return `once:${connectionId}:${period.from}:${period.to}`;

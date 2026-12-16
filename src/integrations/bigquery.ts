@@ -29,13 +29,28 @@ export const MART_MAPPING_CANDIDATES: BigQueryMapping[] = [
   { table: "gsc_daily", role: "gsc_site" },
 ];
 
+/**
+ * Konverteringstabellen fra Google Ads-overførslen til BigQuery. Tabellens suffiks er overførslens
+ * kunde-id: managerkontoen (MCC), når overførslen kører fra en MCC, ellers kontoen selv.
+ * WORKSPACE_GOOGLE_ADS_TRANSFER_CUSTOMER_ID angiver suffikset; uden den bruges den primære konto
+ * fra WORKSPACE_GOOGLE_ADS_ACCOUNTS. Uden et gyldigt id springes tabellen over.
+ */
+export function googleAdsConversionTable(transferCustomerId: string | undefined, primaryAccount: string) {
+  const id = (transferCustomerId?.trim() || primaryAccount).replace(/[-\s]/g, "");
+  return /^\d{10}$/.test(id) ? `p_ads_AccountConversionStats_${id}` : null;
+}
+
+export const GOOGLE_ADS_CONVERSION_TABLE = googleAdsConversionTable(process.env.WORKSPACE_GOOGLE_ADS_TRANSFER_CUSTOMER_ID, GOOGLE_ADS_B2C_ACCOUNT);
+
 export const WORKSPACE_MAPPINGS: BigQueryMapping[] = [
   ...MART_MAPPING_CANDIDATES,
   { table: "gsc_query_daily", role: "gsc_query" },
   { table: "gsc_page_daily", role: "gsc_page" },
   { table: "vw_utm_campaign_daily", role: "ga4_utm" },
   { table: "campaign_performance_daily", dataset: "microsoft_ads", role: "microsoft_account", optional: true },
-  { table: "p_ads_AccountConversionStats_8888888888", dataset: "google_ads", role: "google_b2c_action", optional: true },
+  ...(GOOGLE_ADS_CONVERSION_TABLE
+    ? [{ table: GOOGLE_ADS_CONVERSION_TABLE, dataset: "google_ads", role: "google_b2c_action", optional: true } satisfies BigQueryMapping]
+    : []),
 ];
 
 const countTypes = ["INTEGER", "INT64", "NUMERIC", "BIGNUMERIC", "DECIMAL", "BIGDECIMAL"];

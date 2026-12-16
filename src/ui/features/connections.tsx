@@ -313,6 +313,7 @@ function ConnectionDetails({ entry, refresh }: { entry: Entry; refresh: () => vo
       { label: "Seneste forsøg", value: dateText(detail.lastAttempt ?? detail.lastAttemptAt) },
       { label: "Seneste succes", value: dateText(detail.lastSuccess ?? detail.lastSuccessAt) },
       { label: "Seneste datodækning", value: detail.coveredFrom ? dateText(detail.coveredFrom, false) + " – " + dateText(detail.coveredTo) : coverage.from ? dateText(coverage.from) + " – " + dateText(coverage.to) : dateText(detail.coveredThrough) },
+      ...(typeof detail.syncedFrom === "string" ? [{ label: "Historik hentet tilbage til", value: dateText(detail.syncedFrom, false) }] : []),
       { label: "Næste planlagte kørsel", value: dateText(detail.nextScheduledAt ?? detail.nextRunAt ?? detail.nextScheduled) },
     ]} />
     {(missing.length > 0 || Boolean(detail.errorMessage)) && <div className="notice attention"><CircleAlert size={16} aria-hidden /><div>
@@ -441,6 +442,27 @@ function Importer() {
   </Card>;
 }
 
+const dateTimeText = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" }).format(date);
+};
+
+/** Workeren som Cloud Run Job: seneste kørsel og næste planlagte kørsel i stedet for "offline". */
+function WorkerJob({ job }: { job: Record<string, unknown> }) {
+  const full = job.detail === "full";
+  const labels: Record<string, string> = {
+    succeeded: "Seneste kørsel lykkedes", failed: "Seneste kørsel fejlede", running: "Kører nu",
+    pending: "Starter", cancelled: "Seneste kørsel annulleret", unknown: "Kører som Cloud Run Job",
+  };
+  const state = full ? string(job.state, "unknown") : "unknown";
+  const exit = typeof job.exitCode === "number" ? ` (exit ${job.exitCode})` : "";
+  return <div className="content-stack">
+    <Status value={state} label={labels[state] ?? labels.unknown} />
+    {full && typeof job.lastRunAt === "string" && <small className="muted">Seneste: {dateTimeText(job.lastRunAt)}{exit}</small>}
+    {typeof job.nextRunAt === "string" && <small className="muted">Næste: {dateTimeText(job.nextRunAt)}</small>}
+  </div>;
+}
+
 export function SystemPanel() {
   const status = useLoad<Data>("/system");
   const data = status.data;
@@ -448,7 +470,7 @@ export function SystemPanel() {
     {status.error ? <Fault error={status.error} retry={status.reload} /> : <div className="content-stack">
       <Definition values={[
         { label: "Web", value: <Status value={data?.web ?? data?.status ?? "pending"} /> },
-        { label: "Worker", value: <Status value={object(data?.worker).status ?? data?.worker ?? "pending"} /> },
+        { label: "Worker", value: data?.workerJob ? <WorkerJob job={object(data.workerJob)} /> : <Status value={object(data?.worker).status ?? data?.worker ?? "pending"} /> },
         { label: "Migration", value: string(data?.migration ?? data?.migrationVersion, "—") },
         { label: "Seneste backup", value: dateText(data?.lastBackup ?? object(data?.backup).lastSuccess) },
       ]} />

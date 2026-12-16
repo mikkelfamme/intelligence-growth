@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { WORKSPACE_MAPPINGS, discoverBigQueryCoverage, syncBigQuery } from "../../src/integrations/bigquery";
+import { GOOGLE_ADS_CONVERSION_TABLE, WORKSPACE_MAPPINGS, googleAdsConversionTable, discoverBigQueryCoverage, syncBigQuery } from "../../src/integrations/bigquery";
 import { workspaceRuntimeConfig } from "../../src/server/workspace-live";
 
 const searchFields = [
@@ -151,11 +151,11 @@ describe("BigQuery workspace reporting", () => {
       const path = new URL(String(input)).pathname;
       if (path.endsWith("/vw_control_center_paid_daily")) return Response.json({ schema: { fields: paid }, location: "EU" });
       if (path.includes("/tables/")) {
-        expect(path).toContain("/google_ads/tables/p_ads_AccountConversionStats_8888888888");
+        expect(path).toContain(`/google_ads/tables/${GOOGLE_ADS_CONVERSION_TABLE}`);
         return Response.json({ schema: { fields: rawActions }, location: "EU" });
       }
       const request = JSON.parse(String(init?.body));
-      const b2c = request.query.includes(".p_ads_AccountConversionStats_8888888888`");
+      const b2c = request.query.includes(`.${GOOGLE_ADS_CONVERSION_TABLE}\``);
       if (b2c) {
         expect(request.query).toContain("_PARTITIONDATE BETWEEN @range_start AND @range_end AND segments_date = _PARTITIONDATE");
         expect(request.query).toContain(`customer_id = ${accountId}`);
@@ -193,7 +193,7 @@ describe("BigQuery workspace reporting", () => {
       },
     ]);
     expect(new Set(result.facts.attribution.map(({ externalId }) => externalId)).size).toBe(3);
-    expect(result.coverageByMapping?.p_ads_AccountConversionStats_8888888888).toMatchObject({ days: 1, rows: 2 });
+    expect(result.coverageByMapping?.[GOOGLE_ADS_CONVERSION_TABLE!]).toMatchObject({ days: 1, rows: 2 });
   });
 
   it("keeps core rows when optional Bing querying is forbidden and retains unverified byte reservations", async () => {
@@ -325,5 +325,22 @@ describe("BigQuery workspace reporting", () => {
       vw_utm_campaign_daily: { from: range.to, to: range.to, days: 1, rows: 1 },
     });
     expect(result.warnings).toContain("vw_utm_campaign_daily har målinger med en fuld UTM-kombination på 1 af 2 valgte datoer.");
+  });
+});
+
+describe("googleAdsConversionTable", () => {
+  it("bruger overførslens kunde-id, når det er sat", () => {
+    expect(googleAdsConversionTable("222-222-2222", "1111111111")).toBe("p_ads_AccountConversionStats_2222222222");
+  });
+  it("falder tilbage på den primære konto", () => {
+    expect(googleAdsConversionTable(undefined, "1111111111")).toBe("p_ads_AccountConversionStats_1111111111");
+    expect(googleAdsConversionTable("  ", "1111111111")).toBe("p_ads_AccountConversionStats_1111111111");
+  });
+  it("springer tabellen over uden et gyldigt id", () => {
+    expect(googleAdsConversionTable(undefined, "")).toBeNull();
+    expect(googleAdsConversionTable("12345", "")).toBeNull();
+  });
+  it("er med i arbejdsrummets mappings med demokontoen", () => {
+    expect(WORKSPACE_MAPPINGS.find(({ role }) => role === "google_b2c_action")?.table).toBe(GOOGLE_ADS_CONVERSION_TABLE);
   });
 });
